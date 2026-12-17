@@ -9,9 +9,11 @@ import {
   BarChart3,
   CheckCheck,
   Clock,
+  Cpu,
   DoorOpen,
   FilePlus2,
   FlaskConical,
+  History,
   LayoutGrid,
   LogOut,
   Megaphone,
@@ -43,16 +45,19 @@ import {
   checkInUrl,
 } from '../components/ui'
 import { AnalyticsPanel } from '../components/admin/AnalyticsPanel'
+import { DigitalTwinPanel } from '../components/admin/DigitalTwinPanel'
 import { SettingsPanel } from '../components/admin/SettingsPanel'
 import {
   callNextPatient,
   createCheckIn,
   createMedicalRecord,
+  getAuditLogs,
   minutesBetween,
   queueStats,
   requestAssistance,
   saveDoctorStatus,
   saveVitalsAndClearTriage,
+  seedRichHackathonDemo,
   sortWaitingQueue,
   ticketLabel,
   transferTicket,
@@ -67,10 +72,11 @@ import {
   type LabResultItem,
   type PrescriptionItem,
   type Priority,
+  type StaffRoleView,
   type Ticket,
 } from '../lib/types'
 
-type Tab = 'desk' | 'triage' | 'doctor' | 'analytics' | 'setup'
+type Tab = 'desk' | 'triage' | 'doctor' | 'lab_pharmacy' | 'analytics' | 'twin' | 'setup'
 
 function Login({ denied, onDemoLogin, onSignOut }: { denied: boolean; onDemoLogin: (email: string) => void; onSignOut: () => void }) {
   const [email, setEmail] = useState('')
@@ -218,6 +224,7 @@ function Console({ email, onSignOut }: { email?: string; onSignOut: () => void }
   useTick(15000)
 
   const [tab, setTab] = useState<Tab>('desk')
+  const [roleView, setRoleView] = useState<StaffRoleView>('admin')
   const [deptFilter, setDeptFilter] = useState<string>('all')
   const [roomInput, setRoomInput] = useState('Cardio OPD 201')
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>(doctors[0]?.id ?? 'doc-1')
@@ -383,10 +390,12 @@ function Console({ email, onSignOut }: { email?: string; onSignOut: () => void }
 
           <nav className="mt-6 flex gap-1.5 overflow-x-auto lg:flex-col">
             {[
-              { id: 'desk' as const, label: 'Queue & Floor Map', icon: LayoutGrid },
+              { id: 'desk' as const, label: 'Reception & Floor Map', icon: LayoutGrid },
               { id: 'triage' as const, label: `Nurse Vitals (${allStats.triageCount})`, icon: Activity },
               { id: 'doctor' as const, label: 'Doctor Cabin Console', icon: Stethoscope },
-              { id: 'analytics' as const, label: 'SLA & Analytics', icon: BarChart3 },
+              { id: 'lab_pharmacy' as const, label: 'Lab, MRI & Pharmacy', icon: FlaskConical },
+              { id: 'analytics' as const, label: 'SLA, MAE & Analytics', icon: BarChart3 },
+              { id: 'twin' as const, label: 'Hospital Digital Twin', icon: Cpu },
               { id: 'setup' as const, label: 'Hospital Setup', icon: Settings },
             ].map(({ id, label, icon: Icon }) => (
               <button
@@ -423,8 +432,51 @@ function Console({ email, onSignOut }: { email?: string; onSignOut: () => void }
 
       <div className="min-w-0 flex-1">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-navy-100 bg-white px-4 py-3.5 sm:px-6">
-          <ConnectionPill state={connection} />
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <ConnectionPill state={connection} />
+            {/* Role Perspective Quick-Switch */}
+            <div className="hidden items-center gap-1 rounded-xl bg-navy-50 p-1 text-[11px] font-bold sm:flex">
+              {(
+                [
+                  { role: 'admin' as const, label: 'Admin', t: 'desk' as const },
+                  { role: 'receptionist' as const, label: 'Receptionist', t: 'desk' as const },
+                  { role: 'nurse' as const, label: 'Nurse', t: 'triage' as const },
+                  { role: 'doctor' as const, label: 'Doctor', t: 'doctor' as const },
+                  { role: 'lab_pharmacy' as const, label: 'Lab / Pharma', t: 'lab_pharmacy' as const },
+                ]
+              ).map((r) => (
+                <button
+                  key={r.role}
+                  type="button"
+                  onClick={() => {
+                    setRoleView(r.role)
+                    setTab(r.t)
+                  }}
+                  className={`rounded-lg px-2.5 py-1 transition ${
+                    roleView === r.role ? 'bg-white text-brand-700 shadow-sm' : 'text-navy-600 hover:text-brand-600'
+                  }`}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {!isSupabaseConfigured && (
+              <button
+                type="button"
+                onClick={() => {
+                  const res = seedRichHackathonDemo()
+                  if (res.ok) {
+                    setMsg({ ok: true, text: `Loaded 30-patient Hackathon Demo Scenario (${res.count} total tokens).` })
+                    reload()
+                  }
+                }}
+                className="btn-secondary !py-2 text-xs"
+              >
+                <RotateCcw size={14} /> Seed 30-Patient Demo
+              </button>
+            )}
             <button type="button" onClick={() => setShowWalkInModal(true)} className="btn-crimson !py-2 text-xs">
               <PlusCircle size={15} /> Issue Walk-In Token
             </button>
@@ -1273,10 +1325,95 @@ function Console({ email, onSignOut }: { email?: string; onSignOut: () => void }
             </div>
           )}
 
+          {tab === 'lab_pharmacy' && (
+            <div className="space-y-5">
+              <div>
+                <h1 className="text-2xl font-extrabold text-navy-950">Connected Laboratory, Radiology &amp; Pharmacy Queues</h1>
+                <p className="text-sm text-navy-500">
+                  Orders transferred from Doctors flow directly into Diagnostics &amp; Pharmacy stations without re-registration.
+                </p>
+              </div>
+              <div className="grid gap-4 lg:grid-cols-3">
+                {(['lab', 'imaging', 'pharmacy'] as const).map((unitId) => {
+                  const unitDept = departments.find((d) => d.id === unitId)
+                  const unitRows = rows.filter(
+                    (r) => r.departmentId === unitId && r.status !== 'completed' && r.status !== 'cancelled',
+                  )
+                  return (
+                    <section key={unitId} className="card p-5">
+                      <div className="flex items-center justify-between">
+                        <h2 className="text-sm font-extrabold text-navy-950">{unitDept?.name}</h2>
+                        <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold text-brand-700">
+                          {unitRows.length} active
+                        </span>
+                      </div>
+                      <div className="mt-3 space-y-2">
+                        {unitRows.length ? (
+                          unitRows.map((u) => (
+                            <div key={u.id} className="flex items-center justify-between rounded-xl bg-navy-50 px-3 py-2.5 text-xs">
+                              <div>
+                                <p className="font-extrabold text-brand-600">{ticketLabel(u.id, u.departmentId, departments)}</p>
+                                <p className="text-navy-600">{u.visitReason}</p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  act(`done-${u.id}`, async () => {
+                                    const res = await updateTicketStatus(u.id, 'completed', undefined, {
+                                      actor: unitId === 'pharmacy' ? 'Pharmacist' : 'Lab Technician',
+                                      reason: `Completed ${unitDept?.name} service`,
+                                    })
+                                    return res.ok ? { ok: true, text: 'Order completed.' } : { ok: false, text: res.error ?? 'Failed' }
+                                  })
+                                }
+                                className="rounded-lg bg-emerald-600 px-2.5 py-1 font-bold text-white hover:bg-emerald-700"
+                              >
+                                Complete
+                              </button>
+                            </div>
+                          ))
+                        ) : (
+                          <p className="text-xs text-navy-500">Queue is clear.</p>
+                        )}
+                      </div>
+                    </section>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
           {tab === 'analytics' && <AnalyticsPanel rows={rows} departments={departments} feedback={feedback} />}
 
+          {tab === 'twin' && <DigitalTwinPanel />}
+
           {tab === 'setup' && (
-            <SettingsPanel hospital={hospital} departments={departments} doctors={doctors} onReload={reload} />
+            <div className="space-y-6">
+              <SettingsPanel hospital={hospital} departments={departments} doctors={doctors} onReload={reload} />
+              <section className="card p-6">
+                <h3 className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-navy-800">
+                  <History size={16} className="text-brand-600" /> Queue &amp; Priority Audit Log
+                </h3>
+                <div className="mt-3 max-h-72 space-y-2 overflow-y-auto text-xs">
+                  {getAuditLogs().length ? (
+                    getAuditLogs().map((log) => (
+                      <div key={log.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-navy-50 px-3.5 py-2">
+                        <div>
+                          <span className="font-extrabold text-brand-700">#{log.ticketId}</span>{' '}
+                          <span className="font-bold text-navy-900">{log.action}</span>{' '}
+                          <span className="text-navy-600">— {log.reason}</span>
+                        </div>
+                        <span className="text-[11px] text-navy-500">
+                          {log.actor} · {new Date(log.timestamp).toLocaleTimeString()}
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-navy-500">Audit events record priority updates, transfers, and consent actions.</p>
+                  )}
+                </div>
+              </section>
+            </div>
           )}
         </main>
       </div>

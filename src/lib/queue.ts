@@ -7,8 +7,10 @@ import {
   type AgeGroup,
   type AppointmentRecord,
   type AssistanceType,
+  type CaregiverShareLink,
   type Connection,
   type ConsultChannel,
+  type CrowdLevel,
   type Department,
   type Doctor,
   type FamilyMember,
@@ -18,11 +20,13 @@ import {
   type MedicalRecord,
   type PrescriptionItem,
   type Priority,
+  type QueueAuditLog,
   type Status,
   type Ticket,
   type VisitMode,
   type VisitorProfile,
   type VitalsRecord,
+  type WaitEstimateDetails,
 } from './types'
 
 const STORE_KEY = 'carebloom.narayana.enterprise.v4'
@@ -30,6 +34,8 @@ const DEMO_CHANNEL = 'carebloom-enterprise-sync-v4'
 const MY_TICKET_KEY = 'carebloom.ticketId'
 const LANG_KEY = 'carebloom.lang'
 const VISITOR_PROFILE_KEY = 'carebloom.visitorProfile.v1'
+const AUDIT_LOG_KEY = 'carebloom.auditLogs.v1'
+const CAREGIVER_KEY = 'carebloom.caregiverLinks.v1'
 
 interface EnterpriseStore {
   hospital: HospitalConfig
@@ -306,7 +312,32 @@ export function avgServiceMinutes(rows: Ticket[], deptId: string, departments: D
   return departments.find((d) => d.id === deptId)?.defaultMinutes ?? 8
 }
 
-export function estimateWait(rows: Ticket[], ticket: Ticket, departments: Department[]) {
+export function departmentCrowdLevel(
+  rows: Ticket[],
+  deptId: string,
+  departments: Department[] = DEFAULT_DEPARTMENTS,
+  doctors: Doctor[] = DEFAULT_DOCTORS,
+): CrowdLevel {
+  const waiting = rows.filter(
+    (r) => (r.status === 'waiting' || r.status === 'triage') && r.departmentId === deptId,
+  ).length
+  const activeDocs = Math.max(
+    1,
+    doctors.filter((d) => d.departmentId === deptId && d.status !== 'break').length,
+  )
+  const dept = departments.find((d) => d.id === deptId)
+  const loadRatio = waiting / activeDocs
+  if (loadRatio >= 4 || waiting >= Math.max(6, Math.round((dept?.slaMinutes ?? 15) / 2))) return 'High'
+  if (loadRatio >= 2 || waiting >= 3) return 'Moderate'
+  return 'Low'
+}
+
+export function estimateWaitDetailed(
+  rows: Ticket[],
+  ticket: Ticket,
+  departments: Department[],
+  doctors?: Doctor[],
+): WaitEstimateDetails {
   const today = startOfToday().getTime()
   const todayRows = rows.filter((r) => new Date(r.created_at).getTime() >= today)
   const waitingInDept = sortWaitingQueue(
@@ -318,8 +349,60 @@ export function estimateWait(rows: Ticket[], ticket: Ticket, departments: Depart
     (t) => t.status === 'in_service' && t.departmentId === ticket.departmentId,
   ).length
   const perVisit = avgServiceMinutes(rows, ticket.departmentId, departments)
-  const minutes = ahead * perVisit + (inServiceCount > 0 ? Math.ceil(perVisit * 0.6) : 0)
-  return { ahead, minutes, perVisit }
+  const activeDocs =
+    doctors && !ticket.doctorId
+      ? Math.max(1, doctors.filter((d) => d.departmentId === ticket.departmentId && d.status !== 'break').length)
+      : 1
+  const onBreakCount = doctors ? doctors.filter((d) => d.departmentId === ticket.departmentId && d.status === 'break').length : 0
+
+  const rawMid = Math.round((ahead * perVisit) / activeDocs + (inServiceCount > 0 ? Math.ceil(perVisit * 0.6) : 0))
+  const urgentAhead = idx > 0 && waitingInDept.slice(0, idx).some((t) => t.priority === 'urgent')
+  const urgentInService = todayRows.some(
+    (t) => t.status === 'in_service' && t.departmentId === ticket.departmentId && t.priority === 'urgent' && t.id !== ticket.id,
+  )
+
+  const minMinutes = rawMid <= 3 ? 2 : Math.max(2, Math.round(rawMid * 0.8))
+  const maxMinutes = rawMid <= 3 ? Math.max(5, rawMid + 3) : Math.max(minMinutes + 4, Math.round(rawMid * 1.25))
+  const crowdLevel = departmentCrowdLevel(rows, ticket.departmentId, departments, doctors)
+
+  const reasons: string[] = []
+  if (urgentAhead || urgentInService) {
+    reasons.push('Estimated wait includes an urgent priority clinical case currently in progress or ahead.')
+  }
+  if (onBreakCount > 0) {
+    reasons.push(`${onBreakCount} doctor(s) currently on scheduled break; routing via ${activeDocs} active unit(s).`)
+  }
+  if (ahead === 0 && inServiceCount === 0) {
+    reasons.push('Counter/cabin is free — expect next-call readiness shortly.')
+  } else {
+    reasons.push(
+      `Calculated from ${ahead} patient(s) ahead at ~${perVisit} min weighted consultation pace across ${activeDocs} unit(s).`,
+    )
+  }
+
+  return {
+    ahead,
+    minMinutes,
+    maxMinutes,
+    minutes: rawMid,
+    crowdLevel,
+    reasons,
+    modelNote: 'Weighted statistical range from recent completed visits & active cabin capacity (non-ML).',
+  }
+}
+
+export function estimateWait(rows: Ticket[], ticket: Ticket, departments: Department[], doctors?: Doctor[]) {
+  const detailed = estimateWaitDetailed(rows, ticket, departments, doctors)
+  const perVisit = avgServiceMinutes(rows, ticket.departmentId, departments)
+  return {
+    ahead: detailed.ahead,
+    minutes: detailed.minutes,
+    minMinutes: detailed.minMinutes,
+    maxMinutes: detailed.maxMinutes,
+    crowdLevel: detailed.crowdLevel,
+    reasons: detailed.reasons,
+    perVisit,
+  }
 }
 
 export function queueStats(rows: Ticket[], departments: Department[]) {
@@ -329,6 +412,7 @@ export function queueStats(rows: Ticket[], departments: Department[]) {
   const triageCount = todayRows.filter((t) => t.status === 'triage').length
   const inService = todayRows.filter((t) => t.status === 'in_service').length
   const onHold = todayRows.filter((t) => t.status === 'hold').length
+  const cancelledToday = todayRows.filter((t) => t.status === 'cancelled').length
   const assistanceCount = todayRows.filter(
     (t) => Boolean(t.assistanceAlert) && t.status !== 'completed' && t.status !== 'cancelled',
   ).length
@@ -340,7 +424,23 @@ export function queueStats(rows: Ticket[], departments: Department[]) {
     .filter((t) => t.called_at)
     .map((t) => minutesBetween(t.created_at, t.called_at!))
     .filter((m) => m <= 240)
+    .sort((a, b) => a - b)
+
   const avgWait = waits.length ? Math.round(waits.reduce((a, b) => a + b, 0) / waits.length) : null
+  const medianWait = waits.length ? waits[Math.floor(waits.length / 2)] : null
+  const p90Wait = waits.length ? waits[Math.min(waits.length - 1, Math.floor(waits.length * 0.9))] : null
+
+  // Mean Absolute Error comparing actual waiting durations vs each department's statistical baseline pace
+  const completedErrors = todayRows
+    .filter((t) => t.status === 'completed' && t.called_at)
+    .map((t) => {
+      const actualWait = minutesBetween(t.created_at, t.called_at!)
+      const baseline = departments.find((d) => d.id === t.departmentId)?.defaultMinutes ?? 8
+      return Math.abs(actualWait - baseline)
+    })
+  const maeMinutes = completedErrors.length
+    ? Math.round((completedErrors.reduce((a, b) => a + b, 0) / completedErrors.length) * 10) / 10
+    : null
 
   const slaBreaches = todayRows.filter((t) => {
     if (t.status !== 'waiting' && t.status !== 'triage') return false
@@ -356,8 +456,24 @@ export function queueStats(rows: Ticket[], departments: Department[]) {
   const slaCompliance = completedWithWait.length
     ? Math.round((withinSla / completedWithWait.length) * 100)
     : 100
+  const missedRate = todayRows.length ? Math.round(((onHold + cancelledToday) / todayRows.length) * 100) : 0
 
-  return { waiting, triageCount, inService, onHold, assistanceCount, completedToday, avgWait, slaBreaches, slaCompliance }
+  return {
+    waiting,
+    triageCount,
+    inService,
+    onHold,
+    cancelledToday,
+    assistanceCount,
+    completedToday,
+    avgWait,
+    medianWait,
+    p90Wait,
+    maeMinutes,
+    missedRate,
+    slaBreaches,
+    slaCompliance,
+  }
 }
 
 export function useHospitalStore() {
@@ -783,6 +899,7 @@ export async function updateTicketStatus(
   id: number,
   status: Status,
   extra?: Partial<Pick<Ticket, 'room' | 'priority' | 'doctorId' | 'assistanceAlert'>>,
+  auditMeta?: { actor?: string; reason?: string },
 ): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) {
     const s = readStore()
@@ -798,6 +915,12 @@ export async function updateTicketStatus(
       }
     })
     writeStore({ ...s, queue: next })
+    appendAuditLog({
+      ticketId: id,
+      action: extra?.priority ? `PRIORITY_${extra.priority.toUpperCase()}` : `STATUS_${status.toUpperCase()}`,
+      actor: auditMeta?.actor ?? 'Staff Operator',
+      reason: auditMeta?.reason ?? `Status updated to ${status}`,
+    })
     return { ok: true }
   }
 
@@ -811,6 +934,12 @@ export async function updateTicketStatus(
 
   const { data, error } = await supabase.from('queue').update(patch).eq('id', id).select('id')
   if (error || !data?.length) return { ok: false, error: error?.message ?? 'Update refused' }
+  appendAuditLog({
+    ticketId: id,
+    action: extra?.priority ? `PRIORITY_${extra.priority.toUpperCase()}` : `STATUS_${status.toUpperCase()}`,
+    actor: auditMeta?.actor ?? 'Hospital Staff',
+    reason: auditMeta?.reason ?? `Status transitioned to ${status}`,
+  })
   return { ok: true }
 }
 
@@ -1305,4 +1434,142 @@ export const clearVisitorProfile = () => {
   } catch {
     /* ignore */
   }
+}
+
+export function getAuditLogs(): QueueAuditLog[] {
+  try {
+    const raw = localStorage.getItem(AUDIT_LOG_KEY)
+    return raw ? (JSON.parse(raw) as QueueAuditLog[]) : []
+  } catch {
+    return []
+  }
+}
+
+export function appendAuditLog(entry: Omit<QueueAuditLog, 'id' | 'timestamp'>) {
+  try {
+    if (typeof localStorage === 'undefined') return
+    const prev = getAuditLogs()
+    const next: QueueAuditLog = {
+      ...entry,
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+    }
+    localStorage.setItem(AUDIT_LOG_KEY, JSON.stringify([next, ...prev].slice(0, 60)))
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('carebloom-enterprise-sync-v4'))
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+export function getCaregiverShares(): CaregiverShareLink[] {
+  try {
+    const raw = localStorage.getItem(CAREGIVER_KEY)
+    return raw ? (JSON.parse(raw) as CaregiverShareLink[]) : []
+  } catch {
+    return []
+  }
+}
+
+export function createCaregiverShare(ticketId: number, caregiverName: string, hoursValid = 6): CaregiverShareLink {
+  const token = Math.random().toString(36).slice(2, 10).toUpperCase()
+  const expiresAt = new Date(Date.now() + hoursValid * 3600 * 1000).toISOString()
+  const link: CaregiverShareLink = {
+    ticketId,
+    token,
+    caregiverName: caregiverName.trim() || 'Authorized Caregiver',
+    expiresAt,
+    revoked: false,
+  }
+  const existing = getCaregiverShares().filter((l) => l.ticketId !== ticketId)
+  try {
+    localStorage.setItem(CAREGIVER_KEY, JSON.stringify([link, ...existing]))
+  } catch {
+    /* ignore */
+  }
+  appendAuditLog({
+    ticketId,
+    action: 'CAREGIVER_CONSENT_GRANTED',
+    actor: 'Patient',
+    reason: `Shared non-PII status with ${link.caregiverName} for ${hoursValid}h`,
+  })
+  return link
+}
+
+export function revokeCaregiverShare(ticketId: number) {
+  const next = getCaregiverShares().map((l) => (l.ticketId === ticketId ? { ...l, revoked: true } : l))
+  try {
+    localStorage.setItem(CAREGIVER_KEY, JSON.stringify(next))
+  } catch {
+    /* ignore */
+  }
+  appendAuditLog({
+    ticketId,
+    action: 'CAREGIVER_CONSENT_REVOKED',
+    actor: 'Patient',
+    reason: 'Patient revoked external caregiver link',
+  })
+}
+
+export function isCaregiverShareActive(ticketId: number, token: string | null, expParam: string | null): boolean {
+  if (!token) return false
+  const local = getCaregiverShares().find((l) => l.ticketId === ticketId && l.token === token)
+  if (local) {
+    return !local.revoked && new Date(local.expiresAt).getTime() > Date.now()
+  }
+  if (expParam && Number(expParam) > Date.now()) return true
+  return false
+}
+
+export function seedRichHackathonDemo(): { ok: boolean; count: number } {
+  if (supabase) return { ok: false, count: 0 }
+  const base = createRealisticSeed()
+  const now = Date.now()
+  const minsAgo = (m: number) => new Date(now - m * 60000).toISOString()
+  const depts = ['cardiac', 'neuro', 'oncology', 'ortho', 'gynae', 'imaging', 'lab', 'pharmacy']
+  const ages: AgeGroup[] = ['youth', 'adult', 'senior']
+  const reasons = ['Chest Check', 'Migraine Follow-up', 'Knee Pain', 'Lab Blood Panel', 'Prescription Pickup', 'Report Review']
+  const extraTickets: Ticket[] = Array.from({ length: 25 }, (_, idx) => {
+    const id = 301 + idx
+    const deptId = depts[idx % depts.length]
+    const doc = DEFAULT_DOCTORS.find((d) => d.departmentId === deptId)
+    const isCompleted = idx < 10
+    const isInService = idx === 10 || idx === 11
+    const isHold = idx === 12
+    const isTriage = idx >= 13 && idx <= 16
+    const createdMins = 95 - idx * 3
+    return {
+      id,
+      departmentId: deptId,
+      doctorId: doc?.id ?? null,
+      visitMode: idx % 2 === 0 ? 'appointment' : 'walk_in',
+      visitReason: reasons[idx % reasons.length],
+      bookingRef: idx % 2 === 0 ? `NH-${4200 + idx}` : null,
+      patientLabel: `P.${String.fromCharCode(65 + (idx % 20))}.`,
+      consultChannel: idx === 15 ? 'video' : 'hospital',
+      videoRoomUrl: idx === 15 ? `https://meet.jit.si/carebloom-opd-${id}` : null,
+      age_group: ages[idx % ages.length],
+      priority: idx === 17 ? 'urgent' : ages[idx % ages.length] === 'senior' ? 'senior' : idx % 2 === 0 ? 'appointment' : 'standard',
+      room: isCompleted || isInService ? doc?.room ?? null : null,
+      floor: doc?.floor ?? 'Main Atrium',
+      status: isCompleted ? 'completed' : isInService ? 'in_service' : isHold ? 'hold' : isTriage ? 'triage' : 'waiting',
+      vitals: isTriage ? null : { bp: '124/80', pulse: '76', spo2: '98%', temp: '98.4°F', acuity: idx === 17 ? 'red' : 'green', recordedAt: minsAgo(Math.max(2, createdMins - 4)) },
+      assistanceAlert: idx === 18 ? 'wheelchair' : null,
+      transferredFrom: deptId === 'lab' ? 'cardiac' : null,
+      created_at: minsAgo(createdMins),
+      called_at: isCompleted || isInService ? minsAgo(Math.max(1, createdMins - 10)) : null,
+      completed_at: isCompleted ? minsAgo(Math.max(0, createdMins - 18)) : null,
+    }
+  })
+
+  const fullQueue = [...base.queue, ...extraTickets]
+  writeStore({ ...base, queue: fullQueue })
+  appendAuditLog({
+    ticketId: 317,
+    action: 'DEMO_SCENARIO_LOADED',
+    actor: 'Hackathon Sandbox',
+    reason: 'Loaded 30 synthetic patients across 8 Centers of Excellence',
+  })
+  return { ok: true, count: fullQueue.length }
 }

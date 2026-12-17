@@ -209,6 +209,97 @@ export async function explainMedicalRecordWithAi(
   }
 }
 
+export interface ConciergeReply {
+  answer: string
+  suggestedRoute?: string
+  source: 'gemini' | 'smart-rules'
+}
+
+export async function askHospitalConcierge(params: {
+  question: string
+  lang: Language
+  hospitalContext: string
+}): Promise<ConciergeReply> {
+  const { question, lang, hospitalContext } = params
+  const hi = lang === 'hi'
+  const q = question.toLowerCase()
+
+  if (/(chest pain|heart attack|stroke|unconscious|bleeding|seizure|breathe|breathless|emergency|emergency desk|बेहोश|सांस|सीने में दर्द)/.test(q)) {
+    return {
+      answer: hi
+        ? 'आपातकालीन लक्षण होने पर कृपया तुरंत 24x7 हेल्पलाइन 1800-309-0309 पर कॉल करें या मुख्य ग्राउंड फ्लोर के इमरजेंसी और ट्रॉमा विभाग में सीधे जाएँ।'
+        : 'If you are experiencing urgent or emergency symptoms, please call our 24x7 Emergency Helpline 1800-309-0309 immediately or proceed straight to Ground Floor Emergency & Trauma.',
+      suggestedRoute: '/navigate?to=er',
+      source: 'smart-rules',
+    }
+  }
+
+  try {
+    const resp = await fetch('/api/ai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task: 'concierge', question, lang, hospitalContext }),
+    })
+    if (resp.ok) {
+      const json = (await resp.json()) as { mode?: string; data?: { answer?: string; suggestedRoute?: string } }
+      if (json.mode === 'gemini' && json.data?.answer) {
+        return {
+          answer: json.data.answer,
+          suggestedRoute: json.data.suggestedRoute,
+          source: 'gemini',
+        }
+      }
+    }
+  } catch {
+    /* fall through to deterministic grounded concierge fallback */
+  }
+
+  if (/(hour|time|open|timing|कब खुलता|समय)/.test(q)) {
+    return {
+      answer: hi
+        ? 'OPD परामर्श सुबह 9:00 से शाम 6:00 बजे तक चलता है। इमरजेंसी, कार्डियक ट्रॉमा, 3T MRI और फार्मेसी 24x7 खुले हैं।'
+        : 'OPD consultations run 9:00 AM – 6:00 PM (Mon–Sat). Emergency & Trauma, 24x7 Pharmacy, and Express Lab operate round the clock.',
+      suggestedRoute: '/check-in',
+      source: 'smart-rules',
+    }
+  }
+  if (/(map|where|floor|room|way|wheelchair|lift|cafeteria|रूम|मंजिल|रास्ता|व्हीलचेयर)/.test(q)) {
+    return {
+      answer: hi
+        ? 'अंदर का रास्ता, लिफ्ट, कैफेटेरिया और व्हीलचेयर-फ्रेंडली रूट देखने के लिए हमारा इंटरैक्टिव हॉस्पिटल मैप खोलें।'
+        : 'Use our Interactive Hospital Wayfinder to view floor locations, elevator routes, cafeteria, washrooms, and wheelchair-step-free directions.',
+      suggestedRoute: '/navigate',
+      source: 'smart-rules',
+    }
+  }
+  if (/(lab|blood|mri|xray|scan|pharmacy|report|दवा|फार्मेसी|रिपोर्ट|जांच)/.test(q)) {
+    return {
+      answer: hi
+        ? 'पैथोलॉजी लैब (Bay A) और 3T MRI/CT इमेजिंग ग्राउंड फ्लोर पर हैं, और मुख्य फार्मेसी मेन एट्रियम (Counter 3) में 24x7 खुली है। पुरानी रिपोर्ट हेल्थ वॉल्ट में देखें।'
+        : 'Pathology Lab (Bay A) & 3T MRI Imaging are on the Ground Floor Diagnostics Wing; 24x7 Pharmacy is at Main Atrium Counter 3. Digital reports sync to Health Vault.',
+      suggestedRoute: '/my-visits',
+      source: 'smart-rules',
+    }
+  }
+  if (/(token|wait|queue|turn|status|नंबर|टोकन|इंतज़ार)/.test(q)) {
+    return {
+      answer: hi
+        ? 'अपना लाइव टोकन स्टेटस और अनुमानित प्रतीक्षा समय देखने के लिए लाइव टीवी बोर्ड या अपना ट्रैकर लिंक खोलें।'
+        : 'You can track your exact queue position, estimated wait range, and live cabin calls directly on your OPD Tracker or Lobby TV Board.',
+      suggestedRoute: '/display',
+      source: 'smart-rules',
+    }
+  }
+
+  return {
+    answer: hi
+      ? 'मैं अपॉइंटमेंट बुकिंग, डॉक्टर खोजने, लैब/फार्मेसी जानकारी और अंदर के रास्ते में मदद कर सकता हूँ। कृपया ध्यान दें कि मैं चिकित्सीय सलाह नहीं देता।'
+      : 'I can help you find specialists, book an OPD token, check live queue status, navigate hospital floors, or open your Health Vault. (Administrative assistance only — consult a physician for medical advice.)',
+    suggestedRoute: '/doctors',
+    source: 'smart-rules',
+  }
+}
+
 export async function generateOpsInsightsWithAi(ops: {
   waiting: number
   triageCount: number

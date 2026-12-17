@@ -11,11 +11,13 @@ interface VercelResponseLike {
   json: (data: unknown) => void
 }
 
-type AiTask = 'triage' | 'explain_report' | 'ops_summary'
+type AiTask = 'triage' | 'explain_report' | 'ops_summary' | 'concierge'
 
 interface AiPayload {
   task?: AiTask
   symptoms?: string
+  question?: string
+  hospitalContext?: string
   lang?: 'en' | 'hi'
   record?: {
     doctorName?: string
@@ -61,6 +63,20 @@ Return ONLY valid JSON (no markdown fences):
   "questionsForDoctor": ["question 1", "question 2"]
 }
 Never change prescribed dosages or replace physician advice.`
+  }
+
+  if (body.task === 'concierge') {
+    return `You are CareBloom Hospital Concierge, an administrative & hospital navigation assistant at CareBloom Super Specialty.
+Approved Hospital Context: ${body.hospitalContext ?? ''}
+User Question: "${body.question ?? ''}"
+Respond ONLY with valid JSON (no markdown fences):
+{
+  "answer": "Helpful, concise 2-4 sentence answer in ${langLabel} grounded strictly in the hospital context above",
+  "suggestedRoute": one of ["/check-in", "/doctors", "/specialties", "/navigate", "/my-visits", "/display", "/health-checks", "/impact"]
+}
+Strict Safety Rules:
+- Never diagnose medical conditions, never prescribe or change medications, never override clinical triage priority, and never fabricate hospital facts.
+- If the user describes severe chest pain, breathing distress, stroke symptoms, or heavy bleeding, tell them to immediately call 1800-309-0309 or go straight to 24x7 Emergency.`
   }
 
   return `You are an outpatient hospital operations co-pilot.

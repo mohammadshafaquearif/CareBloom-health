@@ -10,13 +10,18 @@ import {
   CalendarPlus,
   CheckCircle2,
   Clock,
+  Coffee,
+  Copy,
   Droplets,
   Hourglass,
   Info,
   MapPin,
+  Navigation,
   PauseCircle,
   PhoneCall,
   Printer,
+  Share2,
+  ShieldCheck,
   Star,
   Stethoscope,
   Users,
@@ -40,15 +45,20 @@ import {
 import { COPY } from '../lib/i18n'
 import {
   clearSavedTicket,
-  estimateWait,
+  createCaregiverShare,
+  estimateWaitDetailed,
+  getCaregiverShares,
   getSavedLang,
   getSavedTicket,
+  isCaregiverShareActive,
   requestAssistance,
+  revokeCaregiverShare,
   saveLang,
   submitFeedback,
   ticketLabel,
   useHospitalStore,
 } from '../lib/queue'
+import { departmentToWaypointId } from '../lib/wayfinder'
 import type { AssistanceType, Language } from '../lib/types'
 
 const FEEDBACK_TAGS = ['Fast Consultation', 'Calm Waiting', 'Helpful Nursing Staff', 'Clear Room Info']
@@ -75,6 +85,19 @@ export default function Track() {
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported',
   )
   const notifiedCall = useRef(false)
+  const notifiedThreeAhead = useRef(false)
+  const caregiverToken = params.get('caregiver')
+  const caregiverExp = params.get('exp')
+  const isCaregiverMode = Boolean(caregiverToken && isCaregiverShareActive(id, caregiverToken, caregiverExp))
+  const [caregiverInput, setCaregiverInput] = useState('')
+  const [activeShareUrl, setActiveShareUrl] = useState<string | null>(() => {
+    const existing = getCaregiverShares().find(
+      (s) => s.ticketId === id && !s.revoked && new Date(s.expiresAt).getTime() > Date.now(),
+    )
+    if (!existing || typeof window === 'undefined') return null
+    return `${window.location.origin}/track/${id}?caregiver=${existing.token}&exp=${new Date(existing.expiresAt).getTime()}`
+  })
+  const [shareCopied, setShareCopied] = useState(false)
 
   const copy = COPY[lang]
   const switchLang = (l: Language) => {
@@ -108,7 +131,28 @@ export default function Track() {
     setNotifPermission(res)
   }
 
-  const { ahead, minutes } = ticket ? estimateWait(rows, ticket, departments) : { ahead: 0, minutes: 0 }
+  const waitDetails = ticket
+    ? estimateWaitDetailed(rows, ticket, departments, doctors)
+    : { ahead: 0, minMinutes: 0, maxMinutes: 0, minutes: 0, crowdLevel: 'Low' as const, reasons: [], modelNote: '' }
+  const { ahead, minutes, minMinutes, maxMinutes, crowdLevel, reasons, modelNote } = waitDetails
+
+  useEffect(() => {
+    if (
+      ticket &&
+      (ticket.status === 'waiting' || ticket.status === 'triage') &&
+      ahead <= 3 &&
+      ahead > 0 &&
+      !notifiedThreeAhead.current &&
+      notifPermission === 'granted' &&
+      'Notification' in window
+    ) {
+      notifiedThreeAhead.current = true
+      const code = ticketLabel(ticket.id, ticket.departmentId, departments)
+      new Notification(`CareBloom: ${code} Turn Approaching`, {
+        body: `Only ${ahead} patient(s) remaining ahead. Please head back toward ${dept?.floor ?? 'OPD Floor'}.`,
+      })
+    }
+  }, [ahead, ticket, departments, dept?.floor, notifPermission])
   const maxAhead = useRef(0)
   maxAhead.current = Math.max(maxAhead.current, ahead)
   const progress =
@@ -273,12 +317,13 @@ export default function Track() {
                     <p className={`mt-1 font-extrabold tracking-tight text-brand-600 ${isSeniorUI ? 'text-5xl sm:text-7xl' : 'text-5xl sm:text-6xl'}`}>
                       {ticketLabel(ticket.id, ticket.departmentId, departments)}
                     </p>
-                    {(ticket.patientLabel || ticket.visitReason) && (
-                      <p className="mt-1 text-sm font-semibold text-navy-600">
-                        {ticket.patientLabel ? `${ticket.patientLabel} · ` : ''}
-                        {ticket.visitReason}
-                      </p>
-                    )}
+            {ticket.patientLabel && !isCaregiverMode ? (
+              <p className="mt-1 text-sm font-semibold text-navy-600">
+                {`${ticket.patientLabel} · `}{ticket.visitReason}
+              </p>
+            ) : !isCaregiverMode && ticket.visitReason ? (
+              <p className="mt-1 text-sm font-semibold text-navy-600">{ticket.visitReason}</p>
+            ) : null}
                   </div>
 
                   <div className="flex flex-col items-start gap-2 sm:items-end">
@@ -289,12 +334,26 @@ export default function Track() {
                   </div>
                 </div>
 
-                {/* 5-Stage Stepper */}
-                <div className="mt-6 grid grid-cols-5 gap-1 text-center text-[10px] font-bold sm:gap-1.5 sm:text-[11px]">
-                  {['Check-In', 'Vitals', 'Queue', 'Doctor', 'Complete'].map((lbl, idx) => (
-                    <div key={lbl} className="space-y-1.5">
-                      <div className={`h-2 rounded-full ${idx <= stageIndex ? 'bg-brand-600' : 'bg-navy-100'}`} />
-                      <span className={idx <= stageIndex ? 'text-brand-600' : 'text-navy-500'}>{lbl}</span>
+                {isCaregiverMode && (
+                  <div className="mt-4 rounded-xl bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-900 ring-1 ring-amber-200">
+                    <ShieldCheck size={14} className="mr-1.5 inline" />
+                    Authorized Caregiver View — Showing non-PII visit status &amp; queue progress only (clinical notes &amp; vitals hidden by consent policy).
+                  </div>
+                )}
+
+                {/* Connected Hospital Journey Timeline */}
+                <div className="mt-5 grid grid-cols-3 gap-1.5 text-center text-[10px] font-bold sm:grid-cols-6 sm:text-[11px]">
+                  {[
+                    { lbl: 'Check-In', reached: stageIndex >= 0 },
+                    { lbl: 'Vitals', reached: stageIndex >= 1 },
+                    { lbl: 'OPD Queue', reached: stageIndex >= 2 },
+                    { lbl: 'Doctor', reached: stageIndex >= 3 },
+                    { lbl: 'Lab / Scan', reached: ticket.departmentId === 'lab' || ticket.departmentId === 'imaging' || Boolean(ticket.transferredFrom) || stageIndex >= 4 },
+                    { lbl: 'Rx & Follow-up', reached: ticket.departmentId === 'pharmacy' || stageIndex >= 4 },
+                  ].map((step) => (
+                    <div key={step.lbl} className="space-y-1.5">
+                      <div className={`h-2 rounded-full ${step.reached ? 'bg-brand-600' : 'bg-navy-100'}`} />
+                      <span className={step.reached ? 'text-brand-600' : 'text-navy-500'}>{step.lbl}</span>
                     </div>
                   ))}
                 </div>
@@ -303,12 +362,18 @@ export default function Track() {
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-navy-50 px-3 py-1.5 ring-1 ring-navy-100">
                     <MapPin size={14} className="text-crimson-500" /> {ticket.floor ?? dept?.floor}
                   </span>
+                  <Link
+                    to={`/navigate?from=main-lobby&to=${departmentToWaypointId(ticket.departmentId)}`}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1.5 text-brand-700 ring-1 ring-brand-200 hover:bg-brand-100 print:hidden"
+                  >
+                    <Navigation size={13} /> Floor Directions &amp; Wheelchair Route
+                  </Link>
                   {doctor && (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-navy-50 px-3 py-1.5 ring-1 ring-navy-100">
                       <Stethoscope size={14} className="text-brand-600" /> {doctor.name} ({doctor.qualification})
                     </span>
                   )}
-                  {ticket.consultChannel === 'video' && ticket.videoRoomUrl && (
+                  {ticket.consultChannel === 'video' && ticket.videoRoomUrl && !isCaregiverMode && (
                     <a
                       href={ticket.videoRoomUrl}
                       target="_blank"
@@ -327,7 +392,7 @@ export default function Track() {
                   </div>
                 )}
 
-                {ticket.vitals && (
+                {ticket.vitals && !isCaregiverMode && (
                   <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-navy-50 p-3.5 text-xs ring-1 ring-navy-100 sm:grid-cols-4">
                     <div>
                       <span className="text-navy-500">BP</span>
@@ -352,7 +417,20 @@ export default function Track() {
                   <>
                     <div className="mt-5 grid grid-cols-2 gap-3">
                       <div className="rounded-xl bg-brand-50/70 p-4 ring-1 ring-brand-100">
-                        <Users size={18} className="text-brand-600" />
+                        <div className="flex items-center justify-between">
+                          <Users size={18} className="text-brand-600" />
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                              crowdLevel === 'High'
+                                ? 'bg-crimson-50 text-crimson-700'
+                                : crowdLevel === 'Moderate'
+                                  ? 'bg-amber-50 text-amber-800'
+                                  : 'bg-emerald-50 text-emerald-700'
+                            }`}
+                          >
+                            {crowdLevel} Queue
+                          </span>
+                        </div>
                         <p className={`mt-2 font-extrabold text-navy-950 ${isSeniorUI ? 'text-4xl' : 'text-3xl'}`}>
                           {ahead}
                         </p>
@@ -362,12 +440,50 @@ export default function Track() {
                       </div>
                       <div className="rounded-xl bg-brand-50/70 p-4 ring-1 ring-brand-100">
                         <Clock size={18} className="text-brand-600" />
-                        <p className={`mt-2 font-extrabold text-navy-950 ${isSeniorUI ? 'text-4xl' : 'text-3xl'}`}>
-                          {minutes === 0 ? '<5' : `~${minutes}`}
+                        <p className={`mt-2 font-extrabold text-navy-950 ${isSeniorUI ? 'text-3xl sm:text-4xl' : 'text-2xl sm:text-3xl'}`}>
+                          {minMinutes}–{maxMinutes}m
                         </p>
-                        <p className={`${isSeniorUI ? 'text-sm' : 'text-xs'} text-navy-600`}>{copy.estWait}</p>
+                        <p className={`${isSeniorUI ? 'text-sm' : 'text-xs'} text-navy-600`}>{copy.estWait} (Range)</p>
                       </div>
                     </div>
+
+                    {/* Transparent Wait Reason Explanations + Virtual Waiting Room Guidance */}
+                    <div className="mt-3 rounded-xl bg-navy-50 p-3.5 text-xs text-navy-700 ring-1 ring-navy-100">
+                      <ul className="space-y-1">
+                        {reasons.map((r) => (
+                          <li key={r} className="flex items-start gap-1.5 font-medium">
+                            <Info size={13} className="mt-0.5 shrink-0 text-brand-600" />
+                            <span>{r}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="mt-1.5 text-[10px] text-navy-500">{modelNote}</p>
+                    </div>
+
+                    {ahead <= 3 && ahead > 0 && (
+                      <div className="mt-3 rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-900 ring-1 ring-amber-200">
+                        <BellRing size={14} className="mr-1.5 inline text-amber-700" />
+                        3 or fewer patients remain ahead — please head back toward {ticket.floor ?? dept?.floor}.
+                      </div>
+                    )}
+
+                    {ahead > 3 && ticket.vitals?.acuity !== 'red' && ticket.status === 'waiting' && (
+                      <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-900 ring-1 ring-emerald-200">
+                        <span>
+                          <Coffee size={14} className="mr-1.5 inline text-emerald-700" />
+                          <b>Virtual Waiting Eligible:</b> Relax in the Garden Cafeteria or Lounge; we&apos;ll notify you when 3 remain.
+                        </span>
+                        <Link to="/navigate?to=cafeteria" className="shrink-0 font-extrabold text-emerald-700 underline">
+                          Cafeteria Map →
+                        </Link>
+                      </div>
+                    )}
+
+                    {ticket.vitals?.acuity === 'red' && (
+                      <div className="mt-3 rounded-xl bg-crimson-50 p-3 text-xs font-bold text-crimson-700 ring-1 ring-crimson-200">
+                        Clinical Monitoring Priority: Please remain inside the supervised Nursing Bay area.
+                      </div>
+                    )}
                     <div className="mt-4" aria-label="Queue progress">
                       <div className="h-2.5 overflow-hidden rounded-full bg-navy-100">
                         <div
@@ -390,9 +506,21 @@ export default function Track() {
                 )}
 
                 {ticket.status === 'hold' && (
-                  <p className="mt-5 flex items-center gap-2 text-sm font-medium text-purple-700">
-                    <PauseCircle size={18} /> {copy.onHold}
-                  </p>
+                  <div className="mt-5 space-y-3 rounded-xl bg-purple-50 p-4 text-xs text-purple-900 ring-1 ring-purple-200">
+                    <p className="flex items-center gap-2 text-sm font-bold">
+                      <PauseCircle size={18} /> {copy.onHold} (Grace Period / Missed Call Recovery)
+                    </p>
+                    <p>
+                      If you stepped away briefly, notify our reception nurse below so your token can be restored cleanly at priority.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => triggerAssist('unwell')}
+                      className="rounded-xl bg-purple-700 px-4 py-2 font-bold text-white hover:bg-purple-800"
+                    >
+                      Notify Desk: I Am Back Ready for Recall
+                    </button>
+                  </div>
                 )}
 
                 {ticket.status === 'completed' && (
@@ -552,6 +680,66 @@ export default function Track() {
                 </div>
               )}
 
+              {!isCaregiverMode && (ticket.status === 'waiting' || ticket.status === 'triage' || ticket.status === 'in_service') && (
+                <div className="card p-5 print:hidden">
+                  <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-brand-700">
+                    <Share2 size={14} /> Family &amp; Caregiver Consent Share
+                  </p>
+                  <p className="mt-1 text-xs text-navy-500">
+                    Voluntarily share non-PII live queue &amp; arrival progress with an expiring link (hides vitals &amp; clinical notes).
+                  </p>
+                  {activeShareUrl ? (
+                    <div className="mt-3 space-y-2">
+                      <div className="flex items-center gap-2 rounded-xl bg-navy-50 p-2 text-[11px] ring-1 ring-navy-100">
+                        <span className="truncate font-mono text-navy-700">{activeShareUrl}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(activeShareUrl)
+                            setShareCopied(true)
+                          }}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand-600 px-2.5 py-1 font-bold text-white"
+                        >
+                          <Copy size={11} /> {shareCopied ? 'Copied' : 'Copy'}
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          revokeCaregiverShare(ticket.id)
+                          setActiveShareUrl(null)
+                        }}
+                        className="text-xs font-bold text-crimson-600 hover:underline"
+                      >
+                        Revoke Caregiver Access Immediately
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="mt-3 flex gap-2">
+                      <input
+                        type="text"
+                        value={caregiverInput}
+                        onChange={(e) => setCaregiverInput(e.target.value)}
+                        placeholder="Caregiver name (e.g. Rohan)"
+                        className="flex-1 rounded-xl border-0 bg-navy-50 px-3 py-2 text-xs ring-1 ring-navy-100"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const share = createCaregiverShare(ticket.id, caregiverInput || 'Family Caregiver', 6)
+                          const url = `${window.location.origin}/track/${ticket.id}?caregiver=${share.token}&exp=${new Date(share.expiresAt).getTime()}`
+                          setActiveShareUrl(url)
+                          setShareCopied(false)
+                        }}
+                        className="btn-secondary !py-2 text-xs"
+                      >
+                        Share 6h Link
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {(ticket.status === 'waiting' || ticket.status === 'triage') && (
                 <AgePlayHub
                   initialAge={ticket.age_group}
@@ -559,6 +747,7 @@ export default function Track() {
                   seniorBadge={copy.seniorModeBadge}
                   almostReadyHint={copy.wrapUpHint}
                   isAlmostReady={ahead <= 1}
+                  estimatedWaitMinutes={minutes}
                 />
               )}
 

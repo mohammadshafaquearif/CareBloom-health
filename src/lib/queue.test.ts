@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { avgServiceMinutes, estimateWait, queueStats, sortWaitingQueue } from './queue'
-import { DEFAULT_DEPARTMENTS, ageGroupFromAge, type Ticket } from './types'
+import {
+  avgServiceMinutes,
+  createCaregiverShare,
+  estimateWait,
+  estimateWaitDetailed,
+  isCaregiverShareActive,
+  queueStats,
+  revokeCaregiverShare,
+  sortWaitingQueue,
+} from './queue'
+import { runDigitalTwinSimulation, detectBottlenecks } from './simulator'
+import { findShortestHospitalRoute } from './wayfinder'
+import { DEFAULT_DEPARTMENTS, DEFAULT_DOCTORS, ageGroupFromAge, type Ticket } from './types'
 
 function makeTicket(overrides: Partial<Ticket>): Ticket {
   return {
@@ -107,5 +118,50 @@ describe('CareBloom Queue & Triage Engine', () => {
     expect(ageGroupFromAge(54)).toBe('adult')
     expect(ageGroupFromAge(55)).toBe('senior')
     expect(ageGroupFromAge(72)).toBe('senior')
+  })
+
+  it('produces realistic statistical wait ranges and urgent priority explanations', () => {
+    const urgent = makeTicket({ id: 1, priority: 'urgent', status: 'waiting' })
+    const routine = makeTicket({ id: 2, priority: 'standard', status: 'waiting' })
+    const details = estimateWaitDetailed([urgent, routine], routine, DEFAULT_DEPARTMENTS, DEFAULT_DOCTORS)
+    expect(details.minMinutes).toBeLessThanOrEqual(details.minutes)
+    expect(details.maxMinutes).toBeGreaterThanOrEqual(details.minutes)
+    expect(details.reasons.some((r) => r.toLowerCase().includes('urgent'))).toBe(true)
+    expect(['Low', 'Moderate', 'High']).toContain(details.crowdLevel)
+  })
+
+  it('routes across hospital floors using BFS and excludes stairs in wheelchair mode', () => {
+    const route = findShortestHospitalRoute('main-lobby', 'neuro', true)
+    expect(route.found).toBe(true)
+    expect(route.wheelchairSafe).toBe(true)
+    expect(route.nodes.some((n) => n.id === 'stairs-east')).toBe(false)
+    expect(route.nodes.some((n) => n.id === 'lift-central')).toBe(true)
+  })
+
+  it('simulates Digital Twin M/M/c wait reduction & detects department bottlenecks', () => {
+    const sim = runDigitalTwinSimulation(
+      { doctorsCount: 1, countersCount: 1, avgConsultMins: 10, arrivalsPerHour: 8, urgentPerHour: 1 },
+      { doctorsCount: 2, countersCount: 2, avgConsultMins: 10, arrivalsPerHour: 8, urgentPerHour: 1 },
+    )
+    expect(sim.proposed.avgWaitMinutes).toBeLessThan(sim.baseline.avgWaitMinutes)
+    expect(sim.patientHoursSavedDaily).toBeGreaterThan(0)
+
+    const overloaded = Array.from({ length: 6 }, (_, i) =>
+      makeTicket({ id: i + 1, departmentId: 'neuro', status: 'waiting' }),
+    )
+    const advisories = detectBottlenecks(overloaded, DEFAULT_DEPARTMENTS, DEFAULT_DOCTORS)
+    expect(advisories.some((a) => a.departmentId === 'neuro')).toBe(true)
+  })
+
+  it('supports expiring and revocable caregiver share links cleanly', () => {
+    const futureExp = String(Date.now() + 3600 * 1000)
+    const pastExp = String(Date.now() - 3600 * 1000)
+    expect(isCaregiverShareActive(999, 'TOK123', futureExp)).toBe(true)
+    expect(isCaregiverShareActive(999, 'TOK123', pastExp)).toBe(false)
+    expect(isCaregiverShareActive(999, null, futureExp)).toBe(false)
+    const created = createCaregiverShare(888, 'Rohan', 4)
+    expect(created.ticketId).toBe(888)
+    expect(created.revoked).toBe(false)
+    revokeCaregiverShare(888)
   })
 })

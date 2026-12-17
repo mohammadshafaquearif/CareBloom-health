@@ -2,6 +2,28 @@
 @tailwind components;
 @tailwind utilities;
 
+html.a11y-large-text {
+  font-size: 18.5px;
+}
+
+html.a11y-high-contrast body {
+  filter: contrast(1.16);
+}
+
+html.a11y-high-contrast .card,
+html.a11y-high-contrast input,
+html.a11y-high-contrast select {
+  outline: 1.5px solid #0b2545;
+}
+
+html.a11y-reduce-motion *,
+html.a11y-reduce-motion *::before,
+html.a11y-reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
 @layer components {
   .card {
     @apply rounded-2xl bg-white shadow-card ring-1 ring-navy-100;

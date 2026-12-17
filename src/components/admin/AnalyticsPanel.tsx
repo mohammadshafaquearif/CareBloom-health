@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Download, RefreshCw, Sparkles, Star, TrendingUp, Users } from 'lucide-react'
+import { AlertTriangle, Download, RefreshCw, Sparkles, Star, TrendingUp, Users } from 'lucide-react'
 import { generateOpsInsightsWithAi, type OpsAiSummary } from '../../lib/ai'
-import { avgServiceMinutes, minutesBetween, ticketLabel } from '../../lib/queue'
-import { AGE_GROUPS, type AgeGroup, type Department, type Feedback, type Ticket } from '../../lib/types'
+import { avgServiceMinutes, minutesBetween, queueStats, ticketLabel } from '../../lib/queue'
+import { detectBottlenecks } from '../../lib/simulator'
+import { AGE_GROUPS, DEFAULT_DOCTORS, type AgeGroup, type Department, type Feedback, type Ticket } from '../../lib/types'
 
 export function AnalyticsPanel({
   rows,
@@ -32,6 +33,8 @@ export function AnalyticsPanel({
     count: rows.filter((r) => new Date(r.created_at).getHours() === h).length,
   }))
   const maxHourCount = Math.max(1, ...hourlyBuckets.map((b) => b.count))
+  const opsStats = queueStats(rows, departments)
+  const bottlenecks = detectBottlenecks(rows, departments, DEFAULT_DOCTORS)
 
   const [aiBrief, setAiBrief] = useState<OpsAiSummary | null>(null)
   const [aiLoading, setAiLoading] = useState(false)
@@ -107,6 +110,56 @@ export function AnalyticsPanel({
           <Download size={16} /> Export CSV Report
         </button>
       </div>
+
+      {/* Extended Statistical KPI Row (Median, P90, MAE Accuracy, Missed/Hold Rate) */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="card p-4">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-navy-500">Median Wait</p>
+          <p className="mt-1 text-2xl font-extrabold text-navy-950">
+            {opsStats.medianWait !== null ? `${opsStats.medianWait}m` : '—'}
+          </p>
+        </div>
+        <div className="card p-4">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-navy-500">90th Percentile Wait</p>
+          <p className="mt-1 text-2xl font-extrabold text-navy-950">
+            {opsStats.p90Wait !== null ? `${opsStats.p90Wait}m` : '—'}
+          </p>
+        </div>
+        <div className="card p-4">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-navy-500">Prediction MAE</p>
+          <p className="mt-1 text-2xl font-extrabold text-brand-600">
+            {opsStats.maeMinutes !== null ? `±${opsStats.maeMinutes}m` : '—'}
+          </p>
+        </div>
+        <div className="card p-4">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-navy-500">Hold / Missed Rate</p>
+          <p className="mt-1 text-2xl font-extrabold text-navy-950">{opsStats.missedRate}%</p>
+        </div>
+      </div>
+
+      {/* Advisory-Only Bottleneck Detection Engine */}
+      {bottlenecks.length > 0 && (
+        <div className="space-y-2">
+          {bottlenecks.map((b) => (
+            <div
+              key={b.departmentId}
+              className={`flex items-start gap-3 rounded-2xl p-4 text-xs ring-1 ${
+                b.severity === 'critical'
+                  ? 'bg-crimson-50 text-crimson-800 ring-crimson-200'
+                  : 'bg-amber-50 text-amber-900 ring-amber-200'
+              }`}
+            >
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+              <div>
+                <p className="font-extrabold uppercase tracking-wider">
+                  Advisory Bottleneck Alert · {b.departmentName}
+                </p>
+                <p className="mt-0.5 font-medium">{b.message}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* CareBloom AI Hospital Operations Co-Pilot */}
       <section className="rounded-2xl bg-gradient-to-r from-brand-900 via-brand-700 to-navy-900 p-6 text-white shadow-card">

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
-import { Clock, Megaphone, Volume2, VolumeX } from 'lucide-react'
+import { Clock, Maximize2, Megaphone, Volume2, VolumeX } from 'lucide-react'
 import { ConnectionPill, DepartmentBadge, Logo, PriorityBadge, checkInUrl } from '../components/ui'
 import { queueStats, sortWaitingQueue, ticketLabel, useHospitalStore, useTick } from '../lib/queue'
 
@@ -72,8 +72,18 @@ export default function Display() {
           <Logo light subtitle={`${hospital.name} · ${hospital.branch}`} />
           <div className="flex flex-wrap items-center gap-3">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-slate-200">
-              <Clock size={14} className="text-gold-400" /> {nowTime}
+              <Clock size={14} className="text-gold-400" /> Synced {nowTime}
             </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+                else document.documentElement.requestFullscreen().catch(() => {})
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-slate-200 ring-1 ring-white/20 hover:bg-white/20"
+            >
+              <Maximize2 size={13} /> Fullscreen
+            </button>
             <button
               type="button"
               onClick={() => setVoiceOn((v) => !v)}

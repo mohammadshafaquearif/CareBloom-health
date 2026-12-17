@@ -1,6 +1,6 @@
 # CareBloom Health — Outpatient Flow & Calm Waiting Platform
 
-**Trusted Outpatient Flow, Designed with Heart.**
+**Less Waiting. More Healing.** · *Trusted Outpatient Flow, Designed with Heart.*
 
 **CareBloom Health** is a full-scale multispecialty hospital portal and real-time outpatient (OPD) queue & patient-experience platform built with **React 19, TypeScript, Tailwind CSS, Supabase, and Vercel**.
 
@@ -162,8 +162,10 @@ Deploy via Vercel CLI or GitHub integration with `VITE_SUPABASE_URL` and `VITE_S
 
 ```text
 ├── api/
-│   └── ai.ts                      # Vercel Serverless Gemini 3.5 Flash Lite endpoint (triage, report explainer, ops brief)
+│   ├── ai.ts                      # Vercel Serverless Gemini 3.5 Flash Lite endpoint (triage, report explainer, ops brief, concierge)
+│   └── health.ts                  # Healthcheck JSON endpoint (/api/health)
 ├── public/
+│   ├── images/                    # Custom photorealistic hospital campus & specialist portraits
 │   └── favicon.svg
 ├── supabase/
 │   └── migrations/
@@ -173,8 +175,11 @@ Deploy via Vercel CLI or GitHub integration with `VITE_SUPABASE_URL` and `VITE_S
 ├── src/
 │   ├── components/
 │   │   ├── admin/
-│   │   │   ├── AnalyticsPanel.tsx # SLA compliance, hourly inflow, CSAT & CSV export
+│   │   │   ├── AnalyticsPanel.tsx # SLA, Median/P90/MAE accuracy, Bottleneck Advisory & AI Co-Pilot
+│   │   │   ├── DigitalTwinPanel.tsx # Interactive M/M/c Hospital Digital Twin staffing simulator
 │   │   │   └── SettingsPanel.tsx  # White-label campus, ticker, departments & doctors setup
+│   │   ├── AccessibilityMenu.tsx  # WCAG-inspired large text, high contrast, reduced motion & TTS readout
+│   │   ├── AiConcierge.tsx        # Floating bilingual hospital concierge with voice input & guardrails
 │   │   ├── games/
 │   │   │   ├── AdultGames.tsx     # Tic-Tac-Toe AI, Mini Sudoku, Word Guess, Box Breathing
 │   │   │   ├── MiniSudoku.tsx     # 4x4 logic grid puzzle
@@ -193,20 +198,32 @@ Deploy via Vercel CLI or GitHub integration with `VITE_SUPABASE_URL` and `VITE_S
 │   │   ├── auth.ts                # Email, Google OAuth, session & staff role hooks
 │   │   ├── hospitalCatalog.ts     # Specialty details, doctor metadata & health packages
 │   │   ├── i18n.ts                # English & Hindi localization dictionary
-│   │   ├── queue.ts               # Supabase Realtime + Local Demo Sync queue engine
+│   │   ├── queue.ts               # Supabase Realtime + Demo queue engine, statistical range, audit & caregiver consent
+│   │   ├── simulator.ts           # M/M/c Digital Twin queueing simulator & bottleneck detector
 │   │   ├── supabase.ts            # Supabase client initialization
-│   │   └── types.ts               # TypeScript domain models
+│   │   ├── types.ts               # TypeScript domain models
+│   │   └── wayfinder.ts           # Graph BFS hospital indoor navigation + wheelchair routing
 │   └── pages/
 │       ├── CheckIn.tsx            # Appointment booking & walk-in OPD kiosk
-│       ├── Dashboard.tsx          # 5-workspace Hospital Command Center (/admin)
-│       ├── Display.tsx            # Lobby TV board with chime & voice announcements
+│       ├── Dashboard.tsx          # Role-switched Hospital Command Center (/admin)
+│       ├── Display.tsx            # Lobby TV board with chime, voice announcements & fullscreen
 │       ├── Doctors.tsx            # Specialist search & direct booking
 │       ├── HealthChecks.tsx       # Preventive health packages
-│       ├── Landing.tsx            # Multispecialty hospital homepage
+│       ├── Impact.tsx             # Social Impact calculator, Digital Twin, Business Model & 3-min Demo Script (/impact)
+│       ├── Landing.tsx            # Multispecialty hospital homepage + Narayana-style slideshow
 │       ├── Login.tsx              # Patient Sign In / Sign Up & Google OAuth
-│       ├── MyVisits.tsx           # Patient visit history portal
+│       ├── MyVisits.tsx           # Longitudinal Health Locker, FHIR export, Allergies & Family UHID
+│       ├── Navigate.tsx           # Interactive Floor Map & Wheelchair Wayfinder (/navigate)
 │       ├── Specialties.tsx        # Centers of Excellence directory
-│       └── Track.tsx              # Live patient OPD companion
+│       └── Track.tsx              # Live patient OPD companion, virtual wait, caregiver share & wellness
 ├── vercel.json
 └── vite.config.ts
+
+---
+
+## Business Model, Known Limitations & 3-Minute Demo Script
+
+- **B2B Healthcare SaaS Model:** Free core queue & accessibility layer for community/government clinics; per-facility SaaS subscriptions for SLA/MAE analytics, Hospital Digital Twin, and HIS/ABDM interoperability.
+- **Security & Compliance Honesty:** CareBloom isolates public zero-PII queue tokens (`public.queue`) from private clinical data (`public.queue_clinical` + `medical_records`) behind Supabase RLS and keeps `GEMINI_API_KEY` strictly on Vercel Serverless (`/api/ai`). Synthetic data is used for hackathon demo; production hospital deployment requires DPDP/HIPAA audit retention, ABHA verification, and clinic-level multi-tenant scoping (`hospital_id`).
+- **Live 3-Minute Judge Walkthrough:** Visit [`/impact`](https://care-bloom-health.vercel.app/impact) for the interactive 3-minute pitch script, Digital Twin simulator, and before-vs-after impact assumptions calculator.
 ```

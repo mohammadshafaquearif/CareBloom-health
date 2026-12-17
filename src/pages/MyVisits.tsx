@@ -3,8 +3,10 @@ import { Link, useNavigate } from 'react-router-dom'
 import {
   Activity,
   ArrowRight,
+  BellRing,
   CalendarPlus,
   Clock,
+  Download,
   FileText,
   FlaskConical,
   LogOut,
@@ -12,9 +14,11 @@ import {
   Pill,
   Plus,
   Printer,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Stethoscope,
+  Syringe,
   Trash2,
   User,
   Users,
@@ -24,6 +28,7 @@ import { AcuityBadge, DepartmentBadge, LanguageToggle, Spinner, StatusBadge } fr
 import { explainMedicalRecordWithAi, type ReportExplanation } from '../lib/ai'
 import { useSession } from '../lib/auth'
 import {
+  getAuditLogs,
   getSavedLang,
   getSavedTicket,
   saveLang,
@@ -49,6 +54,77 @@ export default function MyVisits() {
   const [explainingId, setExplainingId] = useState<number | null>(null)
   const [explanations, setExplanations] = useState<Record<number, ReportExplanation>>({})
   const [seeding, setSeeding] = useState(false)
+  const [medReminders, setMedReminders] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem('carebloom.medReminders.v1')
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {}
+    } catch {
+      return {}
+    }
+  })
+
+  function toggleMedReminder(key: string) {
+    setMedReminders((prev) => {
+      const next = { ...prev, [key]: !prev[key] }
+      try {
+        localStorage.setItem('carebloom.medReminders.v1', JSON.stringify(next))
+      } catch {
+        /* ignore */
+      }
+      return next
+    })
+  }
+
+  function exportFhirBundle(rec: MedicalRecord) {
+    const bundle = {
+      resourceType: 'Bundle',
+      type: 'document',
+      meta: {
+        note: 'Synthetic interoperability structure inspired by HL7 FHIR R4 & India ABDM Health Record architecture (demo only).',
+      },
+      timestamp: rec.createdAt,
+      entry: [
+        {
+          resource: {
+            resourceType: 'Patient',
+            identifier: [{ system: 'https://carebloom.health/uhid', value: uhid ?? 'CB-DEMO' }],
+            name: [{ text: displayName ?? 'Patient' }],
+          },
+        },
+        {
+          resource: {
+            resourceType: 'Condition',
+            code: { text: rec.diagnosis },
+            recorder: { display: rec.doctorName },
+          },
+        },
+        {
+          resource: {
+            resourceType: 'MedicationRequest',
+            dosageInstruction: rec.prescriptions.map((p) => `${p.name} — ${p.dosage} (${p.days})`),
+          },
+        },
+        {
+          resource: {
+            resourceType: 'DiagnosticReport',
+            result: rec.labResults,
+          },
+        },
+      ],
+    }
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `carebloom-fhir-record-${rec.id}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const consentAudit = useMemo(
+    () => getAuditLogs().filter((l) => l.action.includes('CAREGIVER') || l.action.includes('MEDICAL_RECORD')).slice(0, 6),
+    [],
+  )
 
   // Family member form
   const [famName, setFamName] = useState('')
@@ -267,6 +343,14 @@ export default function MyVisits() {
                             </button>
                             <button
                               type="button"
+                              onClick={() => exportFhirBundle(rec)}
+                              className="btn-secondary !px-3 !py-2 text-xs"
+                              title="Download HL7 FHIR-inspired JSON summary"
+                            >
+                              <Download size={14} /> FHIR JSON
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => window.print()}
                               className="btn-secondary !px-3 !py-2 text-xs"
                             >
@@ -287,17 +371,34 @@ export default function MyVisits() {
                             </p>
                             {rec.prescriptions.length ? (
                               <ul className="mt-3 space-y-2">
-                                {rec.prescriptions.map((p, idx) => (
-                                  <li key={idx} className="flex items-center justify-between rounded-xl bg-white px-3.5 py-2.5 text-xs ring-1 ring-navy-100">
-                                    <div>
-                                      <p className="font-bold text-navy-950">{p.name}</p>
-                                      <p className="text-navy-500">{p.dosage}</p>
-                                    </div>
-                                    <span className="rounded-full bg-brand-50 px-2.5 py-0.5 font-bold text-brand-700">
-                                      {p.days}
-                                    </span>
-                                  </li>
-                                ))}
+                                {rec.prescriptions.map((p, idx) => {
+                                  const remKey = `${rec.id}-${p.name}`
+                                  const remOn = Boolean(medReminders[remKey])
+                                  return (
+                                    <li key={idx} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3.5 py-2.5 text-xs ring-1 ring-navy-100">
+                                      <div>
+                                        <p className="font-bold text-navy-950">{p.name}</p>
+                                        <p className="text-navy-500">{p.dosage}</p>
+                                      </div>
+                                      <div className="flex items-center gap-2">
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleMedReminder(remKey)}
+                                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1 ${
+                                            remOn
+                                              ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+                                              : 'bg-navy-50 text-navy-600 ring-navy-100 hover:bg-brand-50'
+                                          }`}
+                                        >
+                                          <BellRing size={11} /> {remOn ? 'Reminder On' : 'Set Reminder'}
+                                        </button>
+                                        <span className="rounded-full bg-brand-50 px-2.5 py-0.5 font-bold text-brand-700">
+                                          {p.days}
+                                        </span>
+                                      </div>
+                                    </li>
+                                  )
+                                })}
                               </ul>
                             ) : (
                               <p className="mt-2 text-xs text-navy-500">No medications prescribed.</p>
@@ -376,6 +477,46 @@ export default function MyVisits() {
                     )
                   })
                 )}
+                {/* Allergies, Vaccinations, Follow-up & Interoperability Disclaimer */}
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="card p-5">
+                    <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-crimson-600">
+                      <ShieldAlert size={14} /> Allergies &amp; Immunizations (Synthetic Health Locker)
+                    </p>
+                    <div className="mt-3 space-y-2 text-xs text-navy-700">
+                      <p>
+                        <b>Allergies:</b> Penicillin (Mild Rash) · No known food allergies
+                      </p>
+                      <p className="flex items-center gap-1.5">
+                        <Syringe size={13} className="text-brand-600" />
+                        <span><b>Vaccinations:</b> Adult Influenza (Annual), Td Booster, Hepatitis B</span>
+                      </p>
+                      <p className="text-[11px] text-navy-500">
+                        Interoperability structure inspired by HL7 FHIR &amp; ABDM Health Locker (synthetic hackathon data; not officially ABDM certified).
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="card p-5">
+                    <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-brand-700">
+                      <ShieldCheck size={14} /> Consent &amp; Access Audit Log
+                    </p>
+                    {consentAudit.length ? (
+                      <ul className="mt-2.5 space-y-1.5 text-xs text-navy-700">
+                        {consentAudit.map((log) => (
+                          <li key={log.id} className="flex items-center justify-between rounded-lg bg-navy-50 px-3 py-1.5">
+                            <span className="font-semibold">{log.action.replace(/_/g, ' ')}</span>
+                            <span className="text-[11px] text-navy-500">{new Date(log.timestamp).toLocaleTimeString()}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-2 text-xs text-navy-500">
+                        No external caregiver access granted yet. Share or revoke consent anytime from your active token tracker.
+                      </p>
+                    )}
+                  </div>
+                </div>
               </section>
             )}
 

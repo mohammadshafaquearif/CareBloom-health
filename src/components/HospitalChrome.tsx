@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Building2, LogIn, Menu, Monitor, PhoneCall, ShieldCheck, User, UserCheck, X } from 'lucide-react'
+import { AccessibilityMenu } from './AccessibilityMenu'
 import { Logo } from './ui'
 import { useSession } from '../lib/auth'
 import { useHospitalStore } from '../lib/queue'
@@ -22,8 +23,9 @@ export function HospitalNavbar({
     { to: '/specialties', label: 'Specialties' },
     { to: '/doctors', label: 'Find a Doctor' },
     { to: '/health-checks', label: 'Health Checkups' },
+    { to: '/navigate', label: 'Floor Map' },
+    { to: '/impact', label: 'Digital Twin' },
     { to: '/check-in', label: 'OPD Check-In' },
-    { to: '/display', label: 'Lobby TV' },
   ]
 
   return (
@@ -42,13 +44,14 @@ export function HospitalNavbar({
               <PhoneCall size={13} className="text-crimson-100" />
               24x7 Helpline: <b className="text-gold-100">{hospital.helpline}</b>
             </span>
+            <AccessibilityMenu />
           </div>
         </div>
       </div>
 
       <nav className="sticky top-0 z-30 border-b border-navy-100 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-3.5">
-          <Logo subtitle="Healthcare with a Heart" />
+          <Logo subtitle="Less Waiting. More Healing." />
 
           <div className="hidden items-center gap-5 lg:flex">
             {links.map((l) => (
@@ -173,7 +176,9 @@ export function HospitalFooter() {
             <li><Link to="/check-in" className="hover:text-white">Book Your Appointment</Link></li>
             <li><Link to="/doctors" className="hover:text-white">Consult a Specialist Doctor</Link></li>
             <li><Link to="/health-checks" className="hover:text-white">Preventive Health Checkups</Link></li>
-            <li><Link to="/my-visits" className="hover:text-white">My Visits &amp; OPD History</Link></li>
+            <li><Link to="/navigate" className="hover:text-white">Interactive Hospital Wayfinder</Link></li>
+            <li><Link to="/impact" className="hover:text-white">Social Impact &amp; Digital Twin</Link></li>
+            <li><Link to="/my-visits" className="hover:text-white">My Visits &amp; Health Vault</Link></li>
             <li><Link to="/display" className="inline-flex items-center gap-1 hover:text-white"><Monitor size={12} /> Lobby Waiting TV Board</Link></li>
           </ul>
         </div>

@@ -84,6 +84,37 @@ export interface LabResultItem {
   status: 'normal' | 'high' | 'low'
 }
 
+export type CrowdLevel = 'Low' | 'Moderate' | 'High'
+export type StaffRoleView = 'admin' | 'receptionist' | 'nurse' | 'doctor' | 'lab_pharmacy'
+
+export interface QueueAuditLog {
+  id: string
+  ticketId: number
+  action: string
+  actor: string
+  reason: string
+  impactNote?: string
+  timestamp: string
+}
+
+export interface CaregiverShareLink {
+  ticketId: number
+  token: string
+  caregiverName: string
+  expiresAt: string
+  revoked: boolean
+}
+
+export interface WaitEstimateDetails {
+  ahead: number
+  minMinutes: number
+  maxMinutes: number
+  minutes: number
+  crowdLevel: CrowdLevel
+  reasons: string[]
+  modelNote: string
+}
+
 export interface MedicalRecord {
   id: number
   ticketId: number | null
@@ -93,6 +124,8 @@ export interface MedicalRecord {
   doctorName: string
   diagnosis: string
   clinicalNotes: string
+  allergies?: string[]
+  vaccinations?: string[]
   prescriptions: PrescriptionItem[]
   labResults: LabResultItem[]
   followUpDays: number | null
@@ -167,7 +200,7 @@ export const DEFAULT_HOSPITAL: HospitalConfig = {
   name: 'CareBloom Super Specialty',
   branch: CAMPUSES[0],
   helpline: '1800-309-0309',
-  tagline: 'Healthcare with a Heart · Intelligent Patient Flow & Calm Waiting',
+  tagline: 'Less Waiting. More Healing. · Intelligent Patient Flow & Calm Waiting',
   tickerMessage:
     'Welcome to CareBloom Super Specialty. Emergency & Cardiac Care available 24x7. Senior citizens (65+) receive priority triage. Need wheelchair assistance? Tap Request Assistance on your phone.',
   slaWarningMinutes: 20,
