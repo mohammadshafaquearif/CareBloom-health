@@ -133,7 +133,7 @@ export function AnalyticsPanel({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-bold text-white">{aiBrief.headline}</p>
               <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-gold-200">
-                {aiBrief.source === 'gemini' ? 'Powered by Gemini 2.5 Flash' : 'Smart Ops Rules'}
+                {aiBrief.source === 'gemini' ? 'Powered by Gemini 3.5 Flash Lite' : 'Smart Ops Rules'}
               </span>
             </div>
             <ul className="mt-3 space-y-1.5 text-xs text-brand-100">

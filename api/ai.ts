@@ -88,7 +88,7 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
 
   try {
     const prompt = buildPrompt(body)
-    const model = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash'
+    const model = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite'
     const resp = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       {
@@ -117,7 +117,8 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
     }
     const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}'
-    const parsed = JSON.parse(rawText) as Record<string, unknown>
+    const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim()
+    const parsed = JSON.parse(cleaned) as Record<string, unknown>
     res.status(200).json({ mode: 'gemini', model, data: parsed })
   } catch (err) {
     res.status(200).json({

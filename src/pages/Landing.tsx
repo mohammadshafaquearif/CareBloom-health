@@ -531,7 +531,7 @@ export default function Landing() {
                           {aiTriage.urgency} care
                         </span>
                         <span className="rounded-full bg-navy-50 px-2 py-0.5 text-[10px] font-semibold text-navy-500">
-                          {aiTriage.source === 'gemini' ? 'Gemini 2.5 Flash' : 'Clinical Triage Guide'}
+                          {aiTriage.source === 'gemini' ? 'Gemini 3.5 Flash Lite' : 'Clinical Triage Guide'}
                         </span>
                       </div>
                       <p className="mt-1.5 text-sm font-medium text-navy-800">{aiTriage.summary}</p>

@@ -44,7 +44,7 @@ React 19 + Vite + TypeScript SPA (Vercel)
         ├─ Atomic RPCs: call_next(), request_assistance(), book_appointment()
         ├─ Auth: Email/Password + Google OAuth + handle_new_user() trigger
         ├─ Realtime: postgres_changes live sync across all connected screens
-        └─ Vercel Serverless (/api/ai): Gemini 2.5 Flash triage, lab explainer & ops co-pilot
+        └─ Vercel Serverless (/api/ai): Gemini 3.5 Flash Lite triage, lab explainer & ops co-pilot
 ```
 
 > **Automatic Fallback:** If `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` are not configured locally, CareBloom automatically runs in **Local Demo Sync Mode** using `localStorage` + `BroadcastChannel` for instant multi-tab testing.
@@ -118,7 +118,7 @@ Open your **Supabase Dashboard → SQL Editor → New query** and run the migrat
 3. [`supabase/migrations/003_ehr_and_ai.sql`](supabase/migrations/003_ehr_and_ai.sql) — Patient UHID, family member profiles, and persistent longitudinal `medical_records` (e-Prescriptions & Lab Results).
 
 ### 4. Configure Gemini AI (Optional, Server-Side Only)
-CareBloom includes a Vercel Serverless endpoint ([`api/ai.ts`](api/ai.ts)) backed by **Gemini 2.5 Flash** for symptom navigation, plain-language lab/prescription explanations, and hospital ops shift briefs.
+CareBloom includes a Vercel Serverless endpoint ([`api/ai.ts`](api/ai.ts)) backed by **Gemini 3.5 Flash Lite** for symptom navigation, plain-language lab/prescription explanations, and hospital ops shift briefs.
 - Add `GEMINI_API_KEY` in **Vercel Project Settings → Environment Variables** (never prefix with `VITE_`).
 - Without `GEMINI_API_KEY` set (including local `npm run dev`), the app gracefully uses deterministic clinical & operational fallback logic.
 
@@ -162,7 +162,7 @@ Deploy via Vercel CLI or GitHub integration with `VITE_SUPABASE_URL` and `VITE_S
 
 ```text
 ├── api/
-│   └── ai.ts                      # Vercel Serverless Gemini 2.5 Flash endpoint (triage, report explainer, ops brief)
+│   └── ai.ts                      # Vercel Serverless Gemini 3.5 Flash Lite endpoint (triage, report explainer, ops brief)
 ├── public/
 │   └── favicon.svg
 ├── supabase/
