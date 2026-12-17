@@ -501,8 +501,26 @@ export default function Landing() {
             </div>
           ))}
 
+          {/* Narayana-Style Left / Right Vertically Centered Slideshow Arrows */}
+          <button
+            type="button"
+            onClick={() => setSlideIdx((i) => (i - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)}
+            aria-label="Previous slide"
+            className="absolute left-2.5 top-1/2 z-20 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-navy-950/45 text-white shadow-lg ring-1 ring-white/30 backdrop-blur-md transition hover:bg-white hover:text-brand-700 sm:left-5 sm:h-11 sm:w-11"
+          >
+            <ChevronLeft size={20} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setSlideIdx((i) => (i + 1) % HERO_SLIDES.length)}
+            aria-label="Next slide"
+            className="absolute right-2.5 top-1/2 z-20 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-navy-950/45 text-white shadow-lg ring-1 ring-white/30 backdrop-blur-md transition hover:bg-white hover:text-brand-700 sm:right-5 sm:h-11 sm:w-11"
+          >
+            <ChevronRight size={20} />
+          </button>
+
           {/* Slide Foreground Content */}
-          <div className="relative z-10 mx-auto flex min-h-[430px] max-w-7xl flex-col justify-between px-5 pb-20 pt-10 sm:min-h-[480px] lg:min-h-[520px] lg:pb-24 lg:pt-14">
+          <div className="relative z-10 mx-auto flex min-h-[430px] max-w-7xl flex-col justify-between px-14 pb-20 pt-10 sm:min-h-[480px] sm:px-16 lg:min-h-[520px] lg:pb-24 lg:pt-14 2xl:px-5">
             <div className="max-w-3xl">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-bold text-gold-100 ring-1 ring-white/25 backdrop-blur-sm">
@@ -535,42 +553,22 @@ export default function Landing() {
               </div>
             </div>
 
-            {/* Slideshow Controls Bar */}
-            <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-2">
-                {HERO_SLIDES.map((s, idx) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => setSlideIdx(idx)}
-                    aria-label={`View slide ${idx + 1}: ${s.title}`}
-                    className={`h-2 rounded-full transition-all ${
-                      idx === slideIdx ? 'w-10 bg-gold-400' : 'w-3 bg-white/40 hover:bg-white/70'
-                    }`}
-                  />
-                ))}
-                <span className="ml-2 text-xs font-bold tracking-wider text-white/80">
-                  0{slideIdx + 1} / 0{HERO_SLIDES.length}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
+            {/* Centered Slideshow Dots */}
+            <div className="mt-8 flex items-center justify-center gap-2">
+              {HERO_SLIDES.map((s, idx) => (
                 <button
+                  key={s.id}
                   type="button"
-                  onClick={() => setSlideIdx((i) => (i - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)}
-                  aria-label="Previous slide"
-                  className="grid h-9 w-9 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/25 backdrop-blur-sm transition hover:bg-white/30"
-                >
-                  <ChevronLeft size={18} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSlideIdx((i) => (i + 1) % HERO_SLIDES.length)}
-                  aria-label="Next slide"
-                  className="grid h-9 w-9 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/25 backdrop-blur-sm transition hover:bg-white/30"
-                >
-                  <ChevronRight size={18} />
-                </button>
-              </div>
+                  onClick={() => setSlideIdx(idx)}
+                  aria-label={`View slide ${idx + 1}: ${s.title}`}
+                  className={`h-2 rounded-full transition-all ${
+                    idx === slideIdx ? 'w-10 bg-gold-400' : 'w-2.5 bg-white/45 hover:bg-white/75'
+                  }`}
+                />
+              ))}
+              <span className="ml-2 text-xs font-bold tracking-wider text-white/80">
+                0{slideIdx + 1} / 0{HERO_SLIDES.length}
+              </span>
             </div>
           </div>
         </div>
