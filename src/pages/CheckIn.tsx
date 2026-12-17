@@ -1,0 +1,440 @@
+import { useMemo, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import {
+  ArrowRight,
+  CalendarCheck,
+  CheckCircle2,
+  Clock,
+  HeartHandshake,
+  Search,
+  ShieldCheck,
+  Stethoscope,
+  UserRoundCheck,
+} from 'lucide-react'
+import { HospitalFooter, HospitalNavbar } from '../components/HospitalChrome'
+import { ErrorBox, LanguageToggle } from '../components/ui'
+import { COPY } from '../lib/i18n'
+import {
+  avgServiceMinutes,
+  clearSavedTicket,
+  createCheckIn,
+  getSavedLang,
+  getSavedTicket,
+  getVisitorProfile,
+  saveLang,
+  saveTicket,
+  useHospitalStore,
+} from '../lib/queue'
+import {
+  AGE_GROUPS,
+  SAMPLE_BOOKINGS,
+  ageGroupFromAge,
+  type AgeGroup,
+  type Language,
+  type Priority,
+  type VisitMode,
+} from '../lib/types'
+
+const VISIT_REASONS = ['New Consultation', 'Follow-up Visit', 'Report Review', 'Preventive Health Check']
+
+export default function CheckIn() {
+  const nav = useNavigate()
+  const [searchParams] = useSearchParams()
+  const { hospital, departments, doctors, rows } = useHospitalStore()
+  const activeDepts = useMemo(() => departments.filter((d) => d.active), [departments])
+
+  const savedProfile = useMemo(() => getVisitorProfile(), [])
+  const paramDept = searchParams.get('dept')
+  const paramDoctor = searchParams.get('doctor')
+
+  const [lang, setLang] = useState<Language>(getSavedLang)
+  const [visitMode, setVisitMode] = useState<VisitMode>('walk_in')
+  const [bookingRef, setBookingRef] = useState('')
+  const [lookupHint, setLookupHint] = useState<string | null>(null)
+  const [departmentId, setDepartmentId] = useState<string>(
+    paramDept && activeDepts.some((d) => d.id === paramDept)
+      ? paramDept
+      : savedProfile?.departmentId ?? activeDepts[0]?.id ?? 'cardiac',
+  )
+  const [doctorId, setDoctorId] = useState<string>(paramDoctor ?? '')
+  const [visitReason, setVisitReason] = useState<string>(
+    savedProfile?.consultChannel === 'video' ? 'Video Follow-up / Consult' : VISIT_REASONS[0],
+  )
+  const [ageGroup, setAgeGroup] = useState<AgeGroup>(
+    savedProfile ? ageGroupFromAge(savedProfile.age) : 'adult',
+  )
+  const [patientLabel, setPatientLabel] = useState(
+    savedProfile ? `${savedProfile.name} (${savedProfile.age}y)` : '',
+  )
+  const [seniorPriority, setSeniorPriority] = useState(Boolean(savedProfile && savedProfile.age >= 55))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [existing, setExisting] = useState<number | null>(getSavedTicket())
+
+  const t = COPY[lang]
+  const deptDoctors = useMemo(
+    () => doctors.filter((d) => d.departmentId === departmentId && d.status !== 'break'),
+    [doctors, departmentId],
+  )
+
+  const switchLang = (l: Language) => {
+    setLang(l)
+    saveLang(l)
+  }
+
+  const pickDepartment = (id: string) => {
+    setDepartmentId(id)
+    setDoctorId('')
+  }
+
+  const pickAge = (g: AgeGroup) => {
+    setAgeGroup(g)
+    setSeniorPriority(g === 'senior')
+  }
+
+  function lookupAppointment(code: string) {
+    const normalized = code.trim().toUpperCase()
+    setBookingRef(normalized)
+    const found = SAMPLE_BOOKINGS[normalized]
+    if (found) {
+      setDepartmentId(found.departmentId)
+      setDoctorId(found.doctorId)
+      setAgeGroup(found.age_group)
+      setSeniorPriority(found.age_group === 'senior')
+      setPatientLabel(found.patientLabel)
+      setVisitReason(found.visitReason)
+      setLookupHint(`Appointment matched: ${found.visitReason} (${found.patientLabel})`)
+    } else {
+      setLookupHint(null)
+    }
+  }
+
+  async function handleCheckIn() {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    const priority: Priority = seniorPriority
+      ? 'senior'
+      : visitMode === 'appointment'
+        ? 'appointment'
+        : 'standard'
+
+    const res = await createCheckIn({
+      departmentId,
+      doctorId: doctorId || null,
+      visitMode,
+      visitReason,
+      bookingRef: visitMode === 'appointment' ? bookingRef : null,
+      patientLabel: patientLabel.trim() || null,
+      age_group: ageGroup,
+      priority,
+    })
+
+    if (res.error || !res.ticket) {
+      setError(res.error ?? 'Could not complete check-in. Please try again.')
+      setBusy(false)
+      return
+    }
+    saveTicket(res.ticket.id)
+    nav(`/track/${res.ticket.id}?new=1`)
+  }
+
+  return (
+    <div className="min-h-screen bg-navy-50">
+      <HospitalNavbar profile={savedProfile} />
+
+      <div className="mx-auto flex max-w-7xl items-center justify-between px-5 pt-6">
+        <p className="text-xs font-bold uppercase tracking-wider text-brand-600">
+          {hospital.name} · OPD Appointment &amp; Token Desk
+        </p>
+        <LanguageToggle lang={lang} onChange={switchLang} />
+      </div>
+
+      <main className="mx-auto grid max-w-7xl gap-6 px-5 py-8 lg:grid-cols-12">
+        {/* Left 7 Cols: Booking & Check-In Form */}
+        <section className="card border-t-4 border-t-brand-600 p-6 sm:p-8 lg:col-span-7">
+          <div className="flex items-center gap-3">
+            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">
+              <UserRoundCheck size={24} />
+            </span>
+            <div>
+              <h1 className="text-xl font-extrabold text-navy-950 sm:text-2xl">{t.checkinTitle}</h1>
+              <p className="text-sm text-navy-500">{t.checkinSub}</p>
+            </div>
+          </div>
+
+          {existing ? (
+            <div className="mt-6 space-y-3">
+              <div className="rounded-xl bg-brand-50 p-4 ring-1 ring-brand-200">
+                <p className="flex items-center gap-2 text-sm font-semibold text-brand-700">
+                  <CheckCircle2 size={16} /> {t.alreadyIn}
+                </p>
+                <p className="mt-1 text-sm text-navy-700">
+                  {t.yourTicketIs} <b>#{existing}</b>
+                </p>
+              </div>
+              <Link to={`/track/${existing}`} className="btn-primary w-full">
+                {t.trackBtn} <ArrowRight size={16} />
+              </Link>
+              <button
+                type="button"
+                className="w-full text-center text-sm font-medium text-navy-500 underline"
+                onClick={() => {
+                  clearSavedTicket()
+                  setExisting(null)
+                }}
+              >
+                {t.notMe}
+              </button>
+            </div>
+          ) : (
+            <div className="mt-6 space-y-5">
+              {/* Visit Type */}
+              <div className="grid grid-cols-2 gap-2 rounded-xl bg-navy-50 p-1">
+                <button
+                  type="button"
+                  onClick={() => setVisitMode('walk_in')}
+                  className={`rounded-lg py-2.5 text-xs font-bold transition sm:text-sm ${
+                    visitMode === 'walk_in' ? 'bg-white text-brand-600 shadow-sm' : 'text-navy-600'
+                  }`}
+                >
+                  {t.walkInTab}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVisitMode('appointment')}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-bold transition sm:text-sm ${
+                    visitMode === 'appointment' ? 'bg-white text-brand-600 shadow-sm' : 'text-navy-600'
+                  }`}
+                >
+                  <CalendarCheck size={15} className="text-crimson-500" />
+                  {t.appointmentTab}
+                </button>
+              </div>
+
+              {visitMode === 'appointment' && (
+                <div className="rounded-xl bg-brand-50/70 p-4 ring-1 ring-brand-200">
+                  <label className="block text-xs font-bold uppercase tracking-wide text-brand-700">
+                    {t.bookingRefLabel}
+                    <div className="mt-1.5 flex gap-2">
+                      <input
+                        type="text"
+                        value={bookingRef}
+                        onChange={(e) => lookupAppointment(e.target.value)}
+                        placeholder={t.bookingRefPlaceholder}
+                        className="flex-1 rounded-xl border-0 bg-white px-3.5 py-2.5 text-sm font-bold uppercase text-navy-950 ring-1 ring-brand-200"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => lookupAppointment('NH-4021')}
+                        className="btn-secondary !px-3 !py-2 text-xs"
+                      >
+                        <Search size={14} /> Sample NH-4021
+                      </button>
+                    </div>
+                  </label>
+                  {lookupHint && (
+                    <p className="mt-2 flex items-center gap-1.5 text-xs font-bold text-emerald-700">
+                      <CheckCircle2 size={14} /> {lookupHint}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Specialty */}
+              <div>
+                <p className="mb-2 text-xs font-bold uppercase tracking-wide text-navy-500">{t.chooseDepartment}</p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {activeDepts.map((d) => {
+                    const active = departmentId === d.id
+                    return (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => pickDepartment(d.id)}
+                        className={`rounded-xl p-3 text-left transition ring-1 ${
+                          active
+                            ? 'bg-brand-600 text-white ring-brand-600 shadow-sm'
+                            : 'bg-navy-50 text-navy-900 ring-navy-100 hover:bg-brand-50'
+                        }`}
+                      >
+                        <p className="text-sm font-bold">{lang === 'hi' ? d.nameHi : d.name}</p>
+                        <p className={`text-xs ${active ? 'text-brand-100' : 'text-navy-500'}`}>
+                          {d.floor} · ~{d.defaultMinutes}m avg
+                        </p>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Consult Doctor & Visit Purpose */}
+              <div className="grid gap-3 sm:grid-cols-2">
+                {deptDoctors.length > 0 && (
+                  <div>
+                    <p className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-navy-500">
+                      <Stethoscope size={13} className="text-brand-600" /> {t.chooseDoctor}
+                    </p>
+                    <select
+                      value={doctorId}
+                      onChange={(e) => setDoctorId(e.target.value)}
+                      className="w-full rounded-xl border-0 bg-navy-50 px-3 py-2.5 text-sm font-semibold text-navy-900 ring-1 ring-navy-100"
+                    >
+                      <option value="">{t.anyDoctor}</option>
+                      {deptDoctors.map((doc) => (
+                        <option key={doc.id} value={doc.id}>
+                          {doc.name} ({doc.room})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-navy-500">{t.chooseReason}</p>
+                  <select
+                    value={visitReason}
+                    onChange={(e) => setVisitReason(e.target.value)}
+                    className="w-full rounded-xl border-0 bg-navy-50 px-3 py-2.5 text-sm font-semibold text-navy-900 ring-1 ring-navy-100"
+                  >
+                    {VISIT_REASONS.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Age Group */}
+              <div>
+                <p className="mb-2 text-xs font-bold uppercase tracking-wide text-navy-500">{t.chooseAge}</p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {(Object.keys(AGE_GROUPS) as AgeGroup[]).map((g) => {
+                    const meta = AGE_GROUPS[g]
+                    const active = ageGroup === g
+                    return (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => pickAge(g)}
+                        className={`rounded-xl p-3 text-left transition ring-1 ${
+                          active
+                            ? 'bg-navy-950 text-white ring-navy-950 shadow-sm'
+                            : 'bg-navy-50 text-navy-900 ring-navy-100 hover:bg-brand-50'
+                        }`}
+                      >
+                        <p className="text-sm font-bold">{lang === 'hi' ? meta.labelHi : meta.label}</p>
+                        <p className={`text-[11px] ${active ? 'text-slate-300' : 'text-navy-500'}`}>{meta.range}</p>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block text-xs font-semibold text-navy-600">
+                  {t.optionalInitials}
+                  <input
+                    type="text"
+                    maxLength={16}
+                    value={patientLabel}
+                    onChange={(e) => setPatientLabel(e.target.value)}
+                    placeholder="e.g. Rajesh K."
+                    className="mt-1 w-full rounded-xl border-0 bg-navy-50 px-3 py-2 text-sm text-navy-950 ring-1 ring-navy-100"
+                  />
+                </label>
+
+                <label className="flex cursor-pointer items-center gap-2.5 rounded-xl bg-crimson-50 p-3 text-xs text-navy-900 ring-1 ring-crimson-100">
+                  <input
+                    type="checkbox"
+                    checked={seniorPriority}
+                    onChange={(e) => setSeniorPriority(e.target.checked)}
+                    className="h-4 w-4 rounded accent-crimson-500"
+                  />
+                  <HeartHandshake size={16} className="shrink-0 text-crimson-500" />
+                  <span className="font-semibold">{t.prioritySenior}</span>
+                </label>
+              </div>
+
+              {error && <ErrorBox message={error} />}
+
+              <button onClick={handleCheckIn} disabled={busy} className="btn-primary w-full py-4 text-base">
+                {busy ? t.checkingIn : t.checkinBtn}
+              </button>
+
+              <p className="flex items-center justify-center gap-2 text-xs text-navy-500">
+                <ShieldCheck size={14} className="text-brand-600" /> {t.privacyNote}
+              </p>
+            </div>
+          )}
+        </section>
+
+        {/* Right 5 Cols: Live OPD Wait Board & Available Specialists */}
+        <aside className="space-y-5 lg:col-span-5">
+          <div className="card p-6">
+            <h2 className="flex items-center gap-2 text-base font-extrabold text-navy-950">
+              <Clock size={18} className="text-brand-600" /> Live Department Wait Board
+            </h2>
+            <p className="mt-1 text-xs text-navy-500">Real-time OPD wait &amp; specialist availability across wings.</p>
+
+            <div className="mt-4 space-y-2.5">
+              {activeDepts.map((d) => {
+                const count = rows.filter(
+                  (r) => (r.status === 'waiting' || r.status === 'triage') && r.departmentId === d.id,
+                ).length
+                const pace = avgServiceMinutes(rows, d.id, departments)
+                const est = count * pace
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => pickDepartment(d.id)}
+                    className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-left transition ring-1 ${
+                      departmentId === d.id
+                        ? 'bg-brand-50 ring-brand-600'
+                        : 'bg-navy-50 ring-navy-100 hover:bg-white'
+                    }`}
+                  >
+                    <div>
+                      <p className="text-sm font-bold text-navy-950">{d.name}</p>
+                      <p className="text-xs text-navy-500">{d.floor}</p>
+                    </div>
+                    <div className="text-right">
+                      <span className="block text-sm font-extrabold text-brand-600">
+                        {est === 0 ? '<5 min' : `~${est} min`}
+                      </span>
+                      <span className="text-[11px] font-semibold text-navy-500">{count} waiting</span>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="card p-6">
+            <h3 className="flex items-center gap-2 text-base font-extrabold text-navy-950">
+              <Stethoscope size={18} className="text-crimson-500" /> Available Specialists Today
+            </h3>
+            <div className="mt-3 space-y-2.5">
+              {doctors.slice(0, 5).map((doc) => (
+                <div key={doc.id} className="flex items-center justify-between rounded-xl bg-navy-50 px-3.5 py-2.5 text-xs">
+                  <div>
+                    <p className="font-bold text-navy-950">{doc.name}</p>
+                    <p className="text-navy-500">
+                      {doc.qualification} · {doc.room}
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-bold text-emerald-700 ring-1 ring-emerald-200">
+                    Available
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </aside>
+      </main>
+      <HospitalFooter />
+    </div>
+  )
+}
