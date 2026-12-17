@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Activity,
@@ -7,6 +7,8 @@ import {
   Building2,
   CalendarCheck,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Edit3,
   Gamepad2,
@@ -26,7 +28,7 @@ import {
 import { HospitalFooter, HospitalNavbar } from '../components/HospitalChrome'
 import { Confetti, Plant } from '../components/Plant'
 import { MascotSays } from '../components/Mascot'
-import { DOCTOR_EXTRA, HEALTH_PACKAGES, SPECIALTY_DETAILS } from '../lib/hospitalCatalog'
+import { DOCTOR_EXTRA, HEALTH_PACKAGES, HERO_SLIDES, SPECIALTY_DETAILS } from '../lib/hospitalCatalog'
 import { analyzeSymptomsWithAi, type TriageSuggestion } from '../lib/ai'
 import {
   avgServiceMinutes,
@@ -351,6 +353,18 @@ export default function Landing() {
   const [aiTriage, setAiTriage] = useState<TriageSuggestion | null>(null)
   const [aiBusy, setAiBusy] = useState(false)
   const [activeCoeId, setActiveCoeId] = useState<string>(profile?.departmentId ?? 'cardiac')
+  const [slideIdx, setSlideIdx] = useState(0)
+  const [slidePaused, setSlidePaused] = useState(false)
+
+  useEffect(() => {
+    if (slidePaused) return
+    const timer = window.setInterval(() => {
+      setSlideIdx((i) => (i + 1) % HERO_SLIDES.length)
+    }, 5500)
+    return () => window.clearInterval(timer)
+  }, [slidePaused])
+
+  const activeSlide = HERO_SLIDES[slideIdx] ?? HERO_SLIDES[0]
 
   const activeTicketId = useMemo(() => getSavedTicket(), [])
 
@@ -463,188 +477,260 @@ export default function Landing() {
         </section>
       )}
 
-      {/* SECTION 1: Full-Width Hospital Hero + Floating Search Bar */}
-      <header className="relative overflow-hidden bg-gradient-to-br from-brand-700 via-brand-600 to-navy-950 text-white">
-        <div className="mx-auto max-w-7xl px-5 py-14 lg:py-20">
-          <div className="grid items-center gap-10 lg:grid-cols-12">
-            <div className="lg:col-span-7">
-              <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-xs font-bold text-gold-100 ring-1 ring-white/20">
-                <HeartPulse size={14} className="text-crimson-500" />
-                {hospital.name} · Trusted Multispecialty Healthcare
-              </span>
-              <h1 className="mt-5 text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
-                Trusted Care, Every Day.{' '}
-                <span className="text-gold-400">Zero OPD Waiting Chaos.</span>
+      {/* SECTION 1: Narayana-Style Full-Bleed Slideshow + Floating Search & Quick Care Dock */}
+      <header
+        className="relative bg-navy-950 text-white"
+        onMouseEnter={() => setSlidePaused(true)}
+        onMouseLeave={() => setSlidePaused(false)}
+      >
+        {/* Background Slideshow Layer */}
+        <div className="relative min-h-[430px] overflow-hidden sm:min-h-[480px] lg:min-h-[520px]">
+          {HERO_SLIDES.map((slide, idx) => (
+            <div
+              key={slide.id}
+              className={`absolute inset-0 transition-opacity duration-700 ${
+                idx === slideIdx ? 'opacity-100' : 'pointer-events-none opacity-0'
+              }`}
+            >
+              <img
+                src={slide.image}
+                alt={slide.caption}
+                className="h-full w-full object-cover object-center"
+              />
+              <div className="absolute inset-0 bg-gradient-to-r from-navy-950/95 via-brand-900/80 to-navy-950/30" />
+            </div>
+          ))}
+
+          {/* Slide Foreground Content */}
+          <div className="relative z-10 mx-auto flex min-h-[430px] max-w-7xl flex-col justify-between px-5 pb-20 pt-10 sm:min-h-[480px] lg:min-h-[520px] lg:pb-24 lg:pt-14">
+            <div className="max-w-3xl">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-bold text-gold-100 ring-1 ring-white/25 backdrop-blur-sm">
+                  <HeartPulse size={14} className="text-crimson-400" />
+                  {activeSlide.badge}
+                </span>
+                <span className="hidden items-center gap-1.5 rounded-full bg-navy-950/50 px-3 py-1 text-[11px] font-semibold text-brand-100 ring-1 ring-white/15 sm:inline-flex">
+                  <MapPin size={12} className="text-gold-400" /> {activeSlide.caption}
+                </span>
+              </div>
+
+              <h1 className="mt-4 text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl lg:text-[54px]">
+                {activeSlide.title}{' '}
+                <span className="block text-gold-400 sm:inline">{activeSlide.highlight}</span>
               </h1>
-              <p className="mt-4 max-w-2xl text-base text-brand-100 sm:text-lg">
-                Book appointments across 8 Centers of Excellence, consult senior specialists, track live OPD room calls,
-                and turn waiting hours into calm, age-tailored engagement.
+              <p className="mt-3.5 max-w-2xl text-sm text-brand-100 sm:text-base lg:text-lg">
+                {activeSlide.subtitle}
               </p>
 
-              {/* Narayana-Style Doctor / Specialty Search Bar + AI Symptom Navigator */}
-              <form
-                onSubmit={handleQuickSearch}
-                className="mt-7 flex flex-col gap-2 rounded-2xl bg-white p-2.5 text-navy-950 shadow-xl sm:flex-row"
-              >
-                <div className="relative flex-1">
-                  <Search size={18} className="absolute left-3.5 top-3.5 text-navy-500" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search Doctor, Specialty, or Symptoms (e.g. chest tightness, migraine, knee pain)…"
-                    className="w-full rounded-xl bg-navy-50 py-3 pl-10 pr-4 text-sm font-medium text-navy-950 focus:outline-none focus:ring-2 focus:ring-brand-600"
-                  />
-                </div>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <button
-                    type="button"
-                    disabled={!searchQuery.trim() || aiBusy}
-                    onClick={() => handleAiSymptomGuide()}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-50 px-4 py-3 text-xs font-extrabold text-brand-700 ring-1 ring-brand-200 transition hover:bg-brand-100 disabled:opacity-50"
-                  >
-                    <Sparkles size={15} /> {aiBusy ? 'Analyzing…' : 'AI Symptom Guide'}
-                  </button>
-                  <button type="submit" className="btn-crimson px-5 py-3 text-sm">
-                    Find Doctor / Book
-                  </button>
-                </div>
-              </form>
-
-              {aiTriage && (
-                <div className="mt-4 rounded-2xl bg-white p-4 text-navy-950 shadow-xl ring-1 ring-white/20">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center gap-1 text-xs font-extrabold uppercase tracking-wider text-brand-600">
-                          <Sparkles size={13} /> Recommended Specialty: {aiTriage.departmentName}
-                        </span>
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
-                            aiTriage.urgency === 'emergency'
-                              ? 'bg-crimson-50 text-crimson-700 ring-1 ring-crimson-200'
-                              : aiTriage.urgency === 'priority'
-                                ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
-                                : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                          }`}
-                        >
-                          {aiTriage.urgency} care
-                        </span>
-                        <span className="rounded-full bg-navy-50 px-2 py-0.5 text-[10px] font-semibold text-navy-500">
-                          {aiTriage.source === 'gemini' ? 'Gemini 3.5 Flash Lite' : 'Clinical Triage Guide'}
-                        </span>
-                      </div>
-                      <p className="mt-1.5 text-sm font-medium text-navy-800">{aiTriage.summary}</p>
-                      <p className="mt-1 text-xs text-navy-600">
-                        <span className="font-bold text-navy-800">Before Your Visit:</span> {aiTriage.prepAdvice}
-                      </p>
-                      {aiTriage.urgency === 'emergency' && (
-                        <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-crimson-50 px-3 py-1.5 text-xs font-bold text-crimson-700">
-                          <AlertTriangle size={14} /> Urgent red-flag symptom detected — call 24x7 Emergency Desk {hospital.helpline} or proceed straight to ER.
-                        </p>
-                      )}
-                      <p className="mt-2 text-[11px] text-navy-500">
-                        For specialty navigation only, not a clinical diagnosis. Always confirm with an attending physician.
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Link
-                        to={`/check-in?dept=${aiTriage.departmentId}`}
-                        className="btn-primary !py-2 text-xs"
-                      >
-                        Book {aiTriage.departmentName} <ArrowRight size={14} />
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => setAiTriage(null)}
-                        className="rounded-lg p-1.5 text-navy-400 hover:bg-navy-50 hover:text-navy-700"
-                        aria-label="Close suggestion"
-                      >
-                        <X size={16} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
-                <span className="font-semibold text-brand-200">Popular Searches:</span>
-                {[
-                  { label: 'Chest Pain / Cardiac', dept: 'cardiac' },
-                  { label: 'Neuro & Spine', dept: 'neuro' },
-                  { label: 'Joint Replacement', dept: 'ortho' },
-                  { label: 'Blood Lab & Imaging', dept: 'lab' },
-                ].map((tag) => (
-                  <Link
-                    key={tag.label}
-                    to={`/check-in?dept=${tag.dept}`}
-                    className="rounded-full bg-white/10 px-3 py-1 font-semibold text-white ring-1 ring-white/20 hover:bg-white/20"
-                  >
-                    {tag.label}
-                  </Link>
-                ))}
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                <Link to={activeSlide.ctaTo} className="btn-crimson px-6 py-3 text-sm shadow-lg">
+                  {activeSlide.ctaLabel} <ArrowRight size={16} />
+                </Link>
+                <Link
+                  to="/specialties"
+                  className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-5 py-3 text-sm font-bold text-white ring-1 ring-white/25 backdrop-blur-sm transition hover:bg-white/25"
+                >
+                  8 Centers of Excellence
+                </Link>
               </div>
             </div>
 
-            {/* Right 5 Cols: Quick Hospital Action Cards */}
-            <div className="grid gap-3.5 sm:grid-cols-2 lg:col-span-5">
+            {/* Slideshow Controls Bar */}
+            <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                {HERO_SLIDES.map((s, idx) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setSlideIdx(idx)}
+                    aria-label={`View slide ${idx + 1}: ${s.title}`}
+                    className={`h-2 rounded-full transition-all ${
+                      idx === slideIdx ? 'w-10 bg-gold-400' : 'w-3 bg-white/40 hover:bg-white/70'
+                    }`}
+                  />
+                ))}
+                <span className="ml-2 text-xs font-bold tracking-wider text-white/80">
+                  0{slideIdx + 1} / 0{HERO_SLIDES.length}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSlideIdx((i) => (i - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)}
+                  aria-label="Previous slide"
+                  className="grid h-9 w-9 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/25 backdrop-blur-sm transition hover:bg-white/30"
+                >
+                  <ChevronLeft size={18} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSlideIdx((i) => (i + 1) % HERO_SLIDES.length)}
+                  aria-label="Next slide"
+                  className="grid h-9 w-9 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/25 backdrop-blur-sm transition hover:bg-white/30"
+                >
+                  <ChevronRight size={18} />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Floating Search + AI Symptom Navigator + 4 Quick Care Dock */}
+        <div className="bg-white pb-10">
+          <div className="relative z-20 mx-auto -mt-12 max-w-7xl px-5">
+            <div className="rounded-3xl bg-white p-4 text-navy-950 shadow-2xl ring-1 ring-navy-100 sm:p-5">
+            <form onSubmit={handleQuickSearch} className="flex flex-col gap-2 sm:flex-row">
+              <div className="relative flex-1">
+                <Search size={18} className="absolute left-3.5 top-3.5 text-navy-500" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search Doctor, Specialty, or Symptoms (e.g. chest tightness, migraine, knee pain)…"
+                  className="w-full rounded-xl bg-navy-50 py-3 pl-10 pr-4 text-sm font-medium text-navy-950 focus:outline-none focus:ring-2 focus:ring-brand-600"
+                />
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <button
+                  type="button"
+                  disabled={!searchQuery.trim() || aiBusy}
+                  onClick={() => handleAiSymptomGuide()}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-50 px-4 py-3 text-xs font-extrabold text-brand-700 ring-1 ring-brand-200 transition hover:bg-brand-100 disabled:opacity-50"
+                >
+                  <Sparkles size={15} /> {aiBusy ? 'Analyzing…' : 'AI Symptom Guide'}
+                </button>
+                <button type="submit" className="btn-crimson px-5 py-3 text-sm">
+                  Find Doctor / Book
+                </button>
+              </div>
+            </form>
+
+            {aiTriage && (
+              <div className="mt-4 rounded-2xl bg-brand-50/70 p-4 text-navy-950 ring-1 ring-brand-200">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 text-xs font-extrabold uppercase tracking-wider text-brand-600">
+                        <Sparkles size={13} /> Recommended Specialty: {aiTriage.departmentName}
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
+                          aiTriage.urgency === 'emergency'
+                            ? 'bg-crimson-50 text-crimson-700 ring-1 ring-crimson-200'
+                            : aiTriage.urgency === 'priority'
+                              ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                              : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                        }`}
+                      >
+                        {aiTriage.urgency} care
+                      </span>
+                      <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-navy-500 ring-1 ring-navy-100">
+                        {aiTriage.source === 'gemini' ? 'Gemini 3.5 Flash Lite' : 'Clinical Triage Guide'}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-sm font-medium text-navy-800">{aiTriage.summary}</p>
+                    <p className="mt-1 text-xs text-navy-600">
+                      <span className="font-bold text-navy-800">Before Your Visit:</span> {aiTriage.prepAdvice}
+                    </p>
+                    {aiTriage.urgency === 'emergency' && (
+                      <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-crimson-50 px-3 py-1.5 text-xs font-bold text-crimson-700">
+                        <AlertTriangle size={14} /> Urgent red-flag symptom detected — call 24x7 Emergency Desk {hospital.helpline} or proceed straight to ER.
+                      </p>
+                    )}
+                    <p className="mt-2 text-[11px] text-navy-500">
+                      For specialty navigation only, not a clinical diagnosis. Always confirm with an attending physician.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Link to={`/check-in?dept=${aiTriage.departmentId}`} className="btn-primary !py-2 text-xs">
+                      Book {aiTriage.departmentName} <ArrowRight size={14} />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setAiTriage(null)}
+                      className="rounded-lg p-1.5 text-navy-400 hover:bg-white hover:text-navy-700"
+                      aria-label="Close suggestion"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-semibold text-navy-500">Popular Searches:</span>
+              {[
+                { label: 'Chest Pain / Cardiac', dept: 'cardiac' },
+                { label: 'Neuro & Spine', dept: 'neuro' },
+                { label: 'Joint Replacement', dept: 'ortho' },
+                { label: 'Blood Lab & Imaging', dept: 'lab' },
+              ].map((tag) => (
+                <Link
+                  key={tag.label}
+                  to={`/check-in?dept=${tag.dept}`}
+                  className="rounded-full bg-navy-50 px-3 py-1 font-semibold text-navy-700 ring-1 ring-navy-100 hover:bg-brand-50 hover:text-brand-700"
+                >
+                  {tag.label}
+                </Link>
+              ))}
+            </div>
+
+            <div className="mt-4 grid gap-3 border-t border-navy-100 pt-4 sm:grid-cols-2 lg:grid-cols-4">
               <Link
                 to="/check-in"
-                className="rounded-2xl bg-white p-5 text-navy-950 shadow-card transition hover:-translate-y-0.5"
+                className="flex items-center gap-3.5 rounded-2xl bg-navy-50 p-3.5 transition hover:bg-crimson-50/70"
               >
-                <span className="grid h-11 w-11 place-items-center rounded-xl bg-crimson-50 text-crimson-500">
-                  <CalendarCheck size={22} />
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-crimson-50 text-crimson-500 ring-1 ring-crimson-100">
+                  <CalendarCheck size={20} />
                 </span>
-                <h2 className="mt-3 text-base font-extrabold">Book Your Appointment</h2>
-                <p className="mt-1 text-xs text-navy-500">Instant OPD token &amp; slot lookup</p>
-                <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-crimson-600">
-                  Check-In Now <ArrowRight size={13} />
-                </span>
+                <div>
+                  <h2 className="text-sm font-extrabold text-navy-950">Book Your Appointment</h2>
+                  <p className="text-xs text-navy-500">Instant OPD token &amp; slots</p>
+                </div>
               </Link>
 
               <Link
                 to="/doctors"
-                className="rounded-2xl bg-white p-5 text-navy-950 shadow-card transition hover:-translate-y-0.5"
+                className="flex items-center gap-3.5 rounded-2xl bg-navy-50 p-3.5 transition hover:bg-brand-50"
               >
-                <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand-600">
-                  <Stethoscope size={22} />
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-100">
+                  <Stethoscope size={20} />
                 </span>
-                <h2 className="mt-3 text-base font-extrabold">Consult a Doctor</h2>
-                <p className="mt-1 text-xs text-navy-500">{doctors.length} specialists across COEs</p>
-                <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-brand-600">
-                  Browse Doctors <ArrowRight size={13} />
-                </span>
+                <div>
+                  <h2 className="text-sm font-extrabold text-navy-950">Consult a Doctor</h2>
+                  <p className="text-xs text-navy-500">{doctors.length} specialists across COEs</p>
+                </div>
               </Link>
 
               <Link
                 to={activeTicketId ? `/track/${activeTicketId}` : '/display'}
-                className="rounded-2xl bg-white p-5 text-navy-950 shadow-card transition hover:-translate-y-0.5"
+                className="flex items-center gap-3.5 rounded-2xl bg-navy-50 p-3.5 transition hover:bg-brand-50"
               >
-                <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand-600">
-                  <Monitor size={22} />
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-100">
+                  <Monitor size={20} />
                 </span>
-                <h2 className="mt-3 text-base font-extrabold">
-                  {activeTicketId ? `Track Token #${activeTicketId}` : 'Live Lobby TV Queue'}
-                </h2>
-                <p className="mt-1 text-xs text-navy-500">Real-time room status &amp; games</p>
-                <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-brand-600">
-                  View Live Queue <ArrowRight size={13} />
-                </span>
+                <div>
+                  <h2 className="text-sm font-extrabold text-navy-950">
+                    {activeTicketId ? `Track Token #${activeTicketId}` : 'Live Lobby TV Queue'}
+                  </h2>
+                  <p className="text-xs text-navy-500">Real-time room status &amp; wait care</p>
+                </div>
               </Link>
 
               <Link
                 to="/health-checks"
-                className="rounded-2xl bg-white p-5 text-navy-950 shadow-card transition hover:-translate-y-0.5"
+                className="flex items-center gap-3.5 rounded-2xl bg-navy-50 p-3.5 transition hover:bg-amber-50/70"
               >
-                <span className="grid h-11 w-11 place-items-center rounded-xl bg-amber-50 text-amber-600">
-                  <ShieldCheck size={22} />
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-600 ring-1 ring-amber-100">
+                  <ShieldCheck size={20} />
                 </span>
-                <h2 className="mt-3 text-base font-extrabold">Health Checkups</h2>
-                <p className="mt-1 text-xs text-navy-500">Preventive Cardiac &amp; Full Body</p>
-                <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-brand-600">
-                  View Packages <ArrowRight size={13} />
-                </span>
+                <div>
+                  <h2 className="text-sm font-extrabold text-navy-950">Health Checkups</h2>
+                  <p className="text-xs text-navy-500">Preventive Cardiac &amp; Full Body</p>
+                </div>
               </Link>
+            </div>
             </div>
           </div>
         </div>
@@ -701,50 +787,63 @@ export default function Landing() {
           </div>
 
           {selectedCoe && (
-            <div className="card flex flex-col justify-between border-t-4 border-t-crimson-500 p-7 lg:col-span-7">
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700">
-                    {selectedCoeDetail?.annualConsults ?? 'Outpatient Center'}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-crimson-600">
-                    <Clock size={14} /> Live Queue: {selectedCoeWait.waiting} waiting (
-                    {selectedCoeWait.mins === 0 ? '<5 min' : `~${selectedCoeWait.mins} min`})
-                  </span>
-                </div>
-                <h3 className="mt-3 text-2xl font-extrabold text-navy-950">{selectedCoe.name}</h3>
-                <p className="mt-1 text-sm text-navy-700">{selectedCoeDetail?.headline}</p>
-
-                {selectedCoeDetail && (
-                  <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-wider text-navy-500">Procedures &amp; Care</p>
-                      <ul className="mt-2 space-y-1.5 text-xs text-navy-800">
-                        {selectedCoeDetail.procedures.map((proc) => (
-                          <li key={proc} className="flex items-center gap-1.5">
-                            <CheckCircle2 size={14} className="shrink-0 text-brand-600" /> {proc}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-wider text-navy-500">Location &amp; Prep</p>
-                      <p className="mt-2 flex items-center gap-1.5 text-xs font-bold text-navy-900">
-                        <MapPin size={14} className="text-crimson-500" /> {selectedCoe.floor} · {selectedCoe.defaultRoom}
-                      </p>
-                      <p className="mt-2 text-xs leading-relaxed text-navy-600">{selectedCoe.prepTip}</p>
-                    </div>
+            <div className="card flex flex-col justify-between overflow-hidden border-t-4 border-t-crimson-500 lg:col-span-7">
+              {selectedCoeDetail?.image && (
+                <div className="relative h-44 w-full overflow-hidden bg-navy-100 sm:h-52">
+                  <img
+                    src={selectedCoeDetail.image}
+                    alt={selectedCoe.name}
+                    className="h-full w-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-navy-950/75 via-navy-950/20 to-transparent" />
+                  <div className="absolute bottom-3 left-5 right-5 flex flex-wrap items-center justify-between gap-2 text-white">
+                    <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-bold backdrop-blur-sm">
+                      {selectedCoeDetail.annualConsults}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-crimson-600 px-3 py-1 text-xs font-bold shadow">
+                      <Clock size={13} /> Live Queue: {selectedCoeWait.waiting} waiting (
+                      {selectedCoeWait.mins === 0 ? '<5 min' : `~${selectedCoeWait.mins} min`})
+                    </span>
                   </div>
-                )}
-              </div>
+                </div>
+              )}
 
-              <div className="mt-6 flex flex-wrap gap-3 border-t border-navy-100 pt-5">
-                <Link to={`/check-in?dept=${selectedCoe.id}`} className="btn-crimson !py-2.5 text-xs">
-                  Book {selectedCoe.name} Appointment <ArrowRight size={14} />
-                </Link>
-                <Link to="/doctors" className="btn-secondary !py-2.5 text-xs">
-                  View Doctors in This Department
-                </Link>
+              <div className="flex flex-1 flex-col justify-between p-7">
+                <div>
+                  <h3 className="text-2xl font-extrabold text-navy-950">{selectedCoe.name}</h3>
+                  <p className="mt-1 text-sm text-navy-700">{selectedCoeDetail?.headline}</p>
+
+                  {selectedCoeDetail && (
+                    <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-navy-500">Procedures &amp; Care</p>
+                        <ul className="mt-2 space-y-1.5 text-xs text-navy-800">
+                          {selectedCoeDetail.procedures.map((proc) => (
+                            <li key={proc} className="flex items-center gap-1.5">
+                              <CheckCircle2 size={14} className="shrink-0 text-brand-600" /> {proc}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-navy-500">Location &amp; Prep</p>
+                        <p className="mt-2 flex items-center gap-1.5 text-xs font-bold text-navy-900">
+                          <MapPin size={14} className="text-crimson-500" /> {selectedCoe.floor} · {selectedCoe.defaultRoom}
+                        </p>
+                        <p className="mt-2 text-xs leading-relaxed text-navy-600">{selectedCoe.prepTip}</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-6 flex flex-wrap gap-3 border-t border-navy-100 pt-5">
+                  <Link to={`/check-in?dept=${selectedCoe.id}`} className="btn-crimson !py-2.5 text-xs">
+                    Book {selectedCoe.name} Appointment <ArrowRight size={14} />
+                  </Link>
+                  <Link to="/doctors" className="btn-secondary !py-2.5 text-xs">
+                    View Doctors in This Department
+                  </Link>
+                </div>
               </div>
             </div>
           )}
@@ -778,9 +877,17 @@ export default function Landing() {
                 <div key={doc.id} className="card flex flex-col justify-between p-6">
                   <div>
                     <div className="flex items-start gap-3.5">
-                      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-brand-600 text-sm font-extrabold text-white">
-                        {initials}
-                      </span>
+                      {extra?.photo ? (
+                        <img
+                          src={extra.photo}
+                          alt={doc.name}
+                          className="h-16 w-16 shrink-0 rounded-2xl object-cover object-top ring-2 ring-brand-100"
+                        />
+                      ) : (
+                        <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-brand-600 text-sm font-extrabold text-white">
+                          {initials}
+                        </span>
+                      )}
                       <div>
                         <span className="text-[11px] font-bold uppercase tracking-wide text-brand-600">
                           {dept?.name}
@@ -805,6 +912,49 @@ export default function Landing() {
               )
             })}
           </div>
+        </div>
+      </section>
+
+      {/* SECTION 4.5: Hospital Infrastructure & Patient Experience Gallery */}
+      <section className="mx-auto max-w-7xl px-5 pt-14">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-widest text-brand-600">Inside Our Campus</p>
+            <h2 className="mt-1 text-3xl font-extrabold text-navy-950">World-Class Clinical Infrastructure</h2>
+          </div>
+          <Link to="/specialties" className="text-sm font-bold text-brand-600 hover:underline">
+            Tour All Facilities →
+          </Link>
+        </div>
+
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {HERO_SLIDES.map((item, idx) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setSlideIdx(idx)
+                window.scrollTo({ top: 0, behavior: 'smooth' })
+              }}
+              className="group overflow-hidden rounded-2xl bg-white text-left shadow-card ring-1 ring-navy-100 transition hover:-translate-y-0.5 hover:ring-brand-200"
+            >
+              <div className="relative h-40 overflow-hidden bg-navy-100">
+                <img
+                  src={item.image}
+                  alt={item.caption}
+                  className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-navy-950/70 via-transparent to-transparent" />
+                <span className="absolute bottom-2.5 left-3 right-3 text-xs font-extrabold text-white">
+                  {item.caption}
+                </span>
+              </div>
+              <div className="p-3.5">
+                <p className="text-xs font-bold text-brand-600">{item.badge}</p>
+                <p className="mt-1 line-clamp-2 text-xs text-navy-600">{item.subtitle}</p>
+              </div>
+            </button>
+          ))}
         </div>
       </section>
 

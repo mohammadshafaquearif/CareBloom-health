@@ -88,9 +88,17 @@ export default function Doctors() {
               <div key={doc.id} className="card flex flex-col justify-between p-6 transition hover:ring-brand-200">
                 <div>
                   <div className="flex items-start gap-3.5">
-                    <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-brand-600 text-base font-extrabold text-white">
-                      {initials}
-                    </span>
+                    {extra.photo ? (
+                      <img
+                        src={extra.photo}
+                        alt={doc.name}
+                        className="h-16 w-16 shrink-0 rounded-2xl object-cover object-top ring-2 ring-brand-100"
+                      />
+                    ) : (
+                      <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-brand-600 text-base font-extrabold text-white">
+                        {initials}
+                      </span>
+                    )}
                     <div>
                       <span className="inline-block rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700">
                         {dept?.name}

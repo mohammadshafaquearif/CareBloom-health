@@ -36,7 +36,16 @@ export default function Specialties() {
           return (
             <section key={dept.id} className="card border-l-4 border-l-brand-600 p-6 sm:p-7">
               <div className="grid gap-6 lg:grid-cols-12">
-                <div className="lg:col-span-8">
+                {detail?.image && (
+                  <div className="overflow-hidden rounded-2xl bg-navy-100 lg:col-span-3">
+                    <img
+                      src={detail.image}
+                      alt={dept.name}
+                      className="h-44 w-full object-cover lg:h-full"
+                    />
+                  </div>
+                )}
+                <div className={detail?.image ? 'lg:col-span-5' : 'lg:col-span-8'}>
                   <div className="flex flex-wrap items-center gap-2.5">
                     <h2 className="text-2xl font-extrabold text-navy-950">{dept.name}</h2>
                     {detail && (
