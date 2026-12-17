@@ -1,31 +1,197 @@
-# CareBloom — Hospital Patient Flow & Age-Friendly Queue Suite
+# CareBloom Health — Outpatient Flow & Calm Waiting Platform
 
-Commercial-grade outpatient queue management, multi-department routing, SLA analytics, voice lobby display, and age-adaptive waiting-room experience designed for clinics and multispecialty hospitals.
+**Trusted Outpatient Flow, Designed with Heart.**
 
-## Key Modules
+**CareBloom Health** is a full-scale multispecialty hospital portal and real-time outpatient (OPD) queue & patient-experience platform built with **React 19, TypeScript, Tailwind CSS, Supabase, and Vercel**.
 
-| Route | Role | Key Capabilities |
+It unifies hospital appointment booking, specialist discovery, preventive health checkups, nurse vitals triage, doctor cabin routing, waiting-area assistance alerts, voice-enabled lobby TV signage, and **age-adaptive waiting activities** into a single real-time system.
+
+- **Live Deployment:** [https://care-bloom-health.vercel.app](https://care-bloom-health.vercel.app/)
+- **Repository:** [https://github.com/mohammadshafaquearif/CareBloom-health](https://github.com/mohammadshafaquearif/CareBloom-health)
+
+> **Note:** CareBloom Health is a clinical workflow prototype intended for demonstration with synthetic data. Do not store sensitive real-world protected health records without full regulatory compliance (HIPAA / DISHA / DPDP).
+
+---
+
+## Why CareBloom Health?
+
+In busy multispecialty hospitals, patients often face three interconnected problems:
+1. **Zero Wait Visibility:** Patients repeatedly crowd reception desks asking when their consultation will begin.
+2. **Fragmented OPD Handoffs:** Reception, nursing vitals stations, doctor cabins, imaging bays, labs, and pharmacies operate without unified live room routing.
+3. **Stressful Waiting Rooms:** Long, idle waits increase patient and caregiver anxiety across all age groups.
+
+**CareBloom Health solves this end-to-end** with live digital OPD tokens, nurse vitals & acuity screening, inter-department transfers, SLA breach monitoring, and calm, age-personalized activities that automatically pause when the doctor calls.
+
+---
+
+## Platform Architecture
+
+```text
+React 19 + Vite + TypeScript SPA (Vercel)
+  │
+  ├─ Public Hospital Portal     (/, /doctors, /specialties, /health-checks)
+  ├─ OPD Booking & Kiosk        (/check-in)
+  ├─ Patient Auth & History     (/login, /my-visits)       ── Email + Google OAuth
+  ├─ Live Patient Companion     (/track/:id)               ── Realtime + Games + SOS Alerts
+  ├─ Lobby TV Digital Signage   (/display)                 ── Chime + Voice Announcements
+  └─ Protected Staff Command    (/admin, /staff-login)     ── Role-Gated (admin/clinic_staff)
+          │
+          ▼
+     Supabase Backend
+       ├─ Postgres Tables: profiles, departments, doctors, queue, feedback
+       ├─ Row Level Security (RLS) + is_hospital_staff() JWT role guard
+       ├─ Atomic RPC: public.call_next(p_department, p_doctor_id, p_room)
+       ├─ Auth: Email/Password + Google OAuth + handle_new_user() trigger
+       └─ Realtime: postgres_changes live sync across all connected screens
+```
+
+> **Automatic Fallback:** If `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` are not configured locally, CareBloom automatically runs in **Local Demo Sync Mode** using `localStorage` + `BroadcastChannel` for instant multi-tab testing.
+
+---
+
+## Key Features & Routes
+
+### 1. Public Multispecialty Hospital Portal
+| Route | Page | Capabilities |
 |---|---|---|
-| `/` | Product Overview | Interactive age-aware queue preview & platform entry points |
-| `/check-in` | Lobby Kiosk / Mobile QR | Walk-in & Booked Appointment check-in, department & doctor selection, age-group personalization, Senior priority, EN / हिंदी language toggle |
-| `/track/:id` | Patient Live Companion | Journey stepper, dynamic rolling-average wait estimate, room/doctor info, prep tips, printable slip, **Age-Adaptive Play Hub** (auto-pauses on call), post-visit CSAT rating |
-| `/dashboard` | Hospital Command Center | **Reception Queue Desk** (triage, walk-in token issue, SLA breach warnings, hold/recall, inter-department transfer), **Doctor Cabin Console**, **SLA & Analytics** (hourly inflow, department SLA bars, CSAT, CSV export), **Hospital Setup** (white-label branding, ticker, departments, doctors) |
-| `/display` | Lobby TV Display | Multi-department Now Serving cards with room & doctor, priority-sorted Up Next, Web Audio chime + Web Speech voice announcements, live hospital ticker, QR code |
+| `/` | Hospital Homepage | Hero search by doctor/specialty/symptom, quick care action cards, interactive **Centers of Excellence** explorer with live wait times, featured specialists, preventive packages, and smart OPD preview |
+| `/specialties` | Centers of Excellence | 8 specialty departments (*Cardiac, Neuro, Oncology, Orthopaedics, Gynaecology, Diagnostics & Imaging, Pathology Lab, Pharmacy*) with procedures, symptoms, floor details, and live OPD wait counts |
+| `/doctors` | Find a Doctor | Searchable specialist directory with qualifications, experience, languages, consultation fees, live queue length, and 1-click booking |
+| `/health-checks` | Preventive Packages | *Comprehensive Cardiac Check*, *Executive Full Body*, *Senior Citizen Gold*, and *Women Wellness* packages with instant diagnostic token generation |
 
-## Age-Adaptive Wait Experience
+### 2. Patient Check-In, Auth & Live Companion
+| Route | Page | Capabilities |
+|---|---|---|
+| `/check-in` | Appointment & OPD Kiosk | Walk-in or Pre-Booked Appointment check-in (supports sample reference lookup like `NH-4021`), specialty & doctor selection, optional patient initials, Senior Priority flag, live wait board, and **English / हिंदी** toggle |
+| `/login` | Patient Portal Auth | Email/Password **Sign In & Sign Up** + **Continue with Google** (Supabase OAuth) |
+| `/my-visits` | Patient History | View active and past OPD tokens, recorded vitals, doctor/room details, and quick re-booking |
+| `/track/:id` | Live OPD Companion | 5-stage clinical journey (`Check-In → Vitals → Queue → Doctor → Complete`), dynamic rolling-average wait estimate, floor/room navigation, printable OPD slip, waiting-area assistance alerts (**Wheelchair / Escort & Water / Feel Unwell**), post-visit CSAT rating, and **Age-Adaptive Wait Activities** |
 
-- **Kids (4–12 yrs):** *Catch the Butterflies* + *Sticker Garden*
-- **Teens & Youth (13–25 yrs):** *Pattern Pulse* + *5-Letter Wellness Word* + *Reflex Check* + *Body Fact Quiz*
-- **Adults (26–55 yrs):** *Zen Zone (Box Breathing)* + *5-Letter Wellness Word* + *Brain Break Memory* + *Wellness Myth or Fact*
-- **Seniors (55+ yrs — Senior Mode):** Extra-large high-contrast UI, *Calm Breathing (Slow Pace)*, *Easy Pair Match* (no timer), daily comforting notes
+### 3. Age-Adaptive Wait Care (`AgePlayHub`)
+Wait activities adapt automatically to the patient's age group and **pause the moment the doctor calls**:
+- **Youth & Students (Under 25 yrs):** *Tic-Tac-Toe vs Computer AI* (`Casual` & `Smart`), *Number Slide (1–8 Puzzle)*, *5-Letter Wellness Word*, *Reflex Speed Test*
+- **Adults (25–54 yrs):** *Tic-Tac-Toe vs Computer AI*, *4×4 Mini Sudoku*, *5-Letter Wellness Word*, *Guided Box Breathing*
+- **Senior Citizens (55+ yrs — High-Contrast Large Mode):** *Large-Button Tic-Tac-Toe vs Computer*, *Easy Pair Match (No Timer)*, *Calm Breathing (Slow Pace)*
 
-## Running Locally
+### 4. Hospital Operations & Lobby Signage
+| Route | Page | Capabilities |
+|---|---|---|
+| `/display` | Lobby TV Board | Fullscreen dark signage showing **Now Serving** cards (Token, Room, Floor, Doctor), priority-sorted **Up Next** queue, department counts, scrolling hospital ticker, QR code, and **Web Audio Chime + Web Speech Voice Announcements** |
+| `/admin` / `/staff-login` | Hospital Command Center | Role-gated 5-workspace console:<br>1. **Queue & Floor Map:** Live room occupancy grid, SLA breach warnings, Urgent priority toggle, Hold/Recall, Desk Walk-In issuance, and live **Patient Assistance Alerts**.<br>2. **Nurse Vitals Station:** Record `BP`, `Pulse`, `SpO₂`, `Temp`, and `Green/Amber/Red` acuity (`Red` auto-promotes to Urgent).<br>3. **Doctor Cabin Console:** View patient vitals, call next patient, complete visit, or 1-click transfer to **Imaging / Lab / Pharmacy**.<br>4. **SLA & Analytics:** Department SLA compliance bars, 6-hour inflow chart, age usage breakdown, CSAT ratings, and **CSV Report Export**.<br>5. **Hospital Setup:** White-label hospital name, campus switcher, TV ticker notice, and department/doctor management. |
 
+---
+
+## Tech Stack
+
+- **Frontend:** React 19, TypeScript, Vite 6, Tailwind CSS 3, React Router v7
+- **Icons & QR:** `lucide-react`, `qrcode.react`
+- **Backend & Auth:** Supabase (`@supabase/supabase-js`) — PostgreSQL, Row Level Security (RLS), Email + Google OAuth, Realtime (`postgres_changes`), PL/pgSQL RPC
+- **Deployment:** Vercel (`vercel.json` SPA rewrites)
+
+---
+
+## Local Setup
+
+### 1. Clone & Install
 ```bash
+git clone https://github.com/mohammadshafaquearif/CareBloom-health.git
+cd CareBloom-health
 npm install
+```
+
+### 2. Configure Environment Variables
+Copy `.env.example` to `.env` and add your Supabase project URL and publishable (`anon`) key:
+
+```env
+VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY
+```
+
+> **Security:** Never place a Supabase `service_role` or `sb_secret_...` key in client-side `.env` files.
+
+### 3. Run Database Migration
+Open your **Supabase Dashboard → SQL Editor → New query**, paste the contents of [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql), and click **Run**.
+
+### 4. Enable Google OAuth (Optional)
+1. In **Google Cloud Console**, create an OAuth 2.0 Client ID (`Web application`) with:
+   - Authorized JavaScript origins: `http://localhost:5174` (and your production Vercel URL)
+   - Authorized redirect URI: `https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback`
+2. Enable **Google** under **Supabase → Authentication → Providers** and paste your Client ID & Client Secret.
+3. Configure **Site URL** and **Redirect URLs** under **Supabase → Authentication → URL Configuration**.
+
+### 5. Promote an Admin / Staff User
+After signing up with your account on `/login`, promote it to hospital admin in **Supabase SQL Editor**:
+
+```sql
+update auth.users
+set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role":"admin"}'
+where email = 'your-email@example.com'
+returning id, email, raw_app_meta_data;
+```
+
+Sign out and sign back in at `/staff-login` or `/admin` to access the Hospital Command Center.
+
+### 6. Start Development Server
+```bash
 npm run dev
 ```
 
-Runs out-of-the-box in **Enterprise Demo Sync Mode** (multi-tab real-time via `BroadcastChannel` + `localStorage` with realistic pre-seeded hospital data).
+---
 
-To connect a live **Supabase** backend, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` to `.env` and execute `supabase/migrations/001_init.sql` in your Supabase SQL Editor.
+## Production Build & Deployment (Vercel)
+
+```bash
+npm run build
+```
+
+Deploy via Vercel CLI or GitHub integration with `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` configured in **Vercel Project Settings → Environment Variables**. [`vercel.json`](vercel.json) handles client-side route rewrites automatically.
+
+---
+
+## Project Structure
+
+```text
+├── public/
+│   └── favicon.svg
+├── supabase/
+│   └── migrations/
+│       └── 001_init.sql           # Postgres tables, triggers, RLS policies, call_next() RPC, Realtime
+├── src/
+│   ├── components/
+│   │   ├── admin/
+│   │   │   ├── AnalyticsPanel.tsx # SLA compliance, hourly inflow, CSAT & CSV export
+│   │   │   └── SettingsPanel.tsx  # White-label campus, ticker, departments & doctors setup
+│   │   ├── games/
+│   │   │   ├── AdultGames.tsx     # Tic-Tac-Toe AI, Mini Sudoku, Word Guess, Box Breathing
+│   │   │   ├── MiniSudoku.tsx     # 4x4 logic grid puzzle
+│   │   │   ├── SeniorGames.tsx    # High-contrast Tic-Tac-Toe, Pair Match & Calm Breathing
+│   │   │   ├── SlidingPuzzle.tsx  # 3x3 8-Puzzle number slider
+│   │   │   ├── TicTacToe.tsx      # Casual & Smart AI computer opponent
+│   │   │   ├── WordGuess.tsx      # 5-letter wellness word game
+│   │   │   └── YouthGames.tsx     # Tic-Tac-Toe AI, 8-Puzzle, Word Guess & Reflex test
+│   │   ├── AgePlayHub.tsx         # Age-adaptive activity switcher
+│   │   ├── HospitalChrome.tsx     # Shared hospital utility strip, navbar & 4-column footer
+│   │   ├── Mascot.tsx             # Animated care companion
+│   │   ├── Plant.tsx              # Queue-progress growing plant & confetti
+│   │   └── ui.tsx                 # Badges, connection pill, language toggle & shared UI
+│   ├── lib/
+│   │   ├── auth.ts                # Email, Google OAuth, session & staff role hooks
+│   │   ├── hospitalCatalog.ts     # Specialty details, doctor metadata & health packages
+│   │   ├── i18n.ts                # English & Hindi localization dictionary
+│   │   ├── queue.ts               # Supabase Realtime + Local Demo Sync queue engine
+│   │   ├── supabase.ts            # Supabase client initialization
+│   │   └── types.ts               # TypeScript domain models
+│   └── pages/
+│       ├── CheckIn.tsx            # Appointment booking & walk-in OPD kiosk
+│       ├── Dashboard.tsx          # 5-workspace Hospital Command Center (/admin)
+│       ├── Display.tsx            # Lobby TV board with chime & voice announcements
+│       ├── Doctors.tsx            # Specialist search & direct booking
+│       ├── HealthChecks.tsx       # Preventive health packages
+│       ├── Landing.tsx            # Multispecialty hospital homepage
+│       ├── Login.tsx              # Patient Sign In / Sign Up & Google OAuth
+│       ├── MyVisits.tsx           # Patient visit history portal
+│       ├── Specialties.tsx        # Centers of Excellence directory
+│       └── Track.tsx              # Live patient OPD companion
+├── vercel.json
+└── vite.config.ts
+```

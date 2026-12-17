@@ -76,6 +76,12 @@ export default function Track() {
   }
 
   useEffect(() => {
+    if (!loading && !ticket && !error && getSavedTicket() === id) {
+      clearSavedTicket()
+    }
+  }, [loading, ticket, error, id])
+
+  useEffect(() => {
     if (ticket?.status === 'in_service') navigator.vibrate?.([220, 100, 220])
   }, [ticket?.status])
 
@@ -149,7 +155,7 @@ export default function Track() {
             <XCircle className="mx-auto text-navy-500" size={36} />
             <h1 className="mt-3 text-xl font-bold">Token not found</h1>
             <p className="mt-1 text-navy-500">This token may be from an earlier session.</p>
-            <Link to="/check-in" className="btn-primary mt-5 w-full">
+            <Link to="/check-in" onClick={() => clearSavedTicket()} className="btn-primary mt-5 w-full">
               Book Appointment / Check-in
             </Link>
           </div>

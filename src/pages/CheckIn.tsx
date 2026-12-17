@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowRight,
@@ -40,7 +40,7 @@ const VISIT_REASONS = ['New Consultation', 'Follow-up Visit', 'Report Review', '
 export default function CheckIn() {
   const nav = useNavigate()
   const [searchParams] = useSearchParams()
-  const { hospital, departments, doctors, rows } = useHospitalStore()
+  const { hospital, departments, doctors, rows, loading } = useHospitalStore()
   const activeDepts = useMemo(() => departments.filter((d) => d.active), [departments])
 
   const savedProfile = useMemo(() => getVisitorProfile(), [])
@@ -70,6 +70,15 @@ export default function CheckIn() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [existing, setExisting] = useState<number | null>(getSavedTicket())
+
+  useEffect(() => {
+    if (loading || !existing) return
+    const match = rows.find((r) => r.id === existing)
+    if (!match || match.status === 'completed' || match.status === 'cancelled') {
+      clearSavedTicket()
+      setExisting(null)
+    }
+  }, [loading, rows, existing])
 
   const t = COPY[lang]
   const deptDoctors = useMemo(
