@@ -66,7 +66,7 @@ export default function Display() {
   const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
   return (
-    <div className="flex min-h-screen flex-col justify-between bg-navy-950 p-6 text-white lg:p-9">
+    <div className="flex min-h-screen flex-col justify-between bg-navy-950 p-4 text-white sm:p-6 lg:p-9">
       <div>
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-5">
           <Logo light subtitle={`${hospital.name} · ${hospital.branch}`} />
@@ -92,7 +92,7 @@ export default function Display() {
 
         <div className="mt-6 grid gap-6 lg:grid-cols-3">
           {/* Left 2 Columns: Now Serving + Up Next */}
-          <section className="flex flex-col rounded-3xl bg-gradient-to-br from-brand-600 to-brand-700 p-7 shadow-card lg:col-span-2 lg:p-9">
+          <section className="flex flex-col rounded-3xl bg-gradient-to-br from-brand-600 to-brand-700 p-5 shadow-card sm:p-7 lg:col-span-2 lg:p-9">
             <div className="flex items-center justify-between">
               <p className="text-base font-extrabold uppercase tracking-widest text-brand-100">Now Serving</p>
               <span className="rounded-full bg-crimson-500 px-3 py-1 text-xs font-bold text-white">LIVE CALLS</span>
@@ -106,7 +106,7 @@ export default function Display() {
                   return (
                     <div key={t.id} className="animate-rise rounded-3xl bg-white p-6 text-navy-950 shadow-lg">
                       <div className="flex items-start justify-between gap-2">
-                        <span className="text-6xl font-extrabold leading-none tracking-tight text-brand-600">
+                        <span className="text-4xl font-extrabold leading-none tracking-tight text-brand-600 sm:text-6xl">
                           {ticketLabel(t.id, t.departmentId, departments)}
                         </span>
                         <span className="rounded-xl bg-crimson-500 px-3 py-1.5 text-sm font-extrabold text-white">
@@ -152,7 +152,7 @@ export default function Display() {
           {/* Right Column: COE Load + QR */}
           <aside className="flex flex-col items-center justify-between gap-4 rounded-3xl bg-white p-6 text-center text-navy-900">
             <div>
-              <p className="text-6xl font-extrabold text-brand-600">{stats.waiting}</p>
+              <p className="text-5xl font-extrabold text-brand-600 sm:text-6xl">{stats.waiting}</p>
               <p className="text-xs font-extrabold uppercase tracking-wider text-navy-500">Patients Waiting Across COEs</p>
             </div>
 
@@ -184,9 +184,9 @@ export default function Display() {
         </div>
       </div>
 
-      <footer className="mt-6 flex items-center gap-3 rounded-2xl bg-brand-600/30 px-5 py-3 text-sm text-slate-100 ring-1 ring-brand-500/40">
+      <footer className="mt-6 flex items-center gap-3 rounded-2xl bg-brand-600/30 px-4 py-3 text-xs text-slate-100 ring-1 ring-brand-500/40 sm:px-5 sm:text-sm">
         <Megaphone size={18} className="shrink-0 text-gold-400" />
-        <p className="truncate font-medium">{hospital.tickerMessage}</p>
+        <p className="font-medium sm:truncate">{hospital.tickerMessage}</p>
       </footer>
     </div>
   )

@@ -249,7 +249,7 @@ export default function CheckIn() {
           ) : (
             <div className="mt-6 space-y-5">
               {/* Visit Type */}
-              <div className="grid grid-cols-2 gap-2 rounded-xl bg-navy-50 p-1">
+              <div className="grid grid-cols-1 gap-2 rounded-xl bg-navy-50 p-1 sm:grid-cols-2">
                 <button
                   type="button"
                   onClick={() => setVisitMode('walk_in')}
@@ -272,7 +272,7 @@ export default function CheckIn() {
               </div>
 
               {/* Consultation Channel: Physical OPD vs Video Room */}
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <button
                   type="button"
                   onClick={() => setConsultChannel('hospital')}
@@ -324,7 +324,7 @@ export default function CheckIn() {
                       </div>
                     </div>
 
-                    <div className="mt-2.5 grid grid-cols-3 gap-2">
+                    <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
                       {TIME_SLOTS.map((slot) => {
                         const taken = takenSlots.has(slot)
                         const active = slotTime === slot && !taken
@@ -351,7 +351,7 @@ export default function CheckIn() {
 
                   <label className="block text-xs font-bold uppercase tracking-wide text-brand-700">
                     Or Enter Existing Booking ID (Optional)
-                    <div className="mt-1.5 flex gap-2">
+                    <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
                       <input
                         type="text"
                         value={bookingRef}

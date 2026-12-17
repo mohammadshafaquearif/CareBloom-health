@@ -270,7 +270,7 @@ export default function Track() {
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <p className="text-xs font-bold uppercase tracking-widest text-navy-500">OPD Token Number</p>
-                    <p className={`mt-1 font-extrabold tracking-tight text-brand-600 ${isSeniorUI ? 'text-7xl' : 'text-6xl'}`}>
+                    <p className={`mt-1 font-extrabold tracking-tight text-brand-600 ${isSeniorUI ? 'text-5xl sm:text-7xl' : 'text-5xl sm:text-6xl'}`}>
                       {ticketLabel(ticket.id, ticket.departmentId, departments)}
                     </p>
                     {(ticket.patientLabel || ticket.visitReason) && (
@@ -290,7 +290,7 @@ export default function Track() {
                 </div>
 
                 {/* 5-Stage Stepper */}
-                <div className="mt-6 grid grid-cols-5 gap-1.5 text-center text-[11px] font-bold">
+                <div className="mt-6 grid grid-cols-5 gap-1 text-center text-[10px] font-bold sm:gap-1.5 sm:text-[11px]">
                   {['Check-In', 'Vitals', 'Queue', 'Doctor', 'Complete'].map((lbl, idx) => (
                     <div key={lbl} className="space-y-1.5">
                       <div className={`h-2 rounded-full ${idx <= stageIndex ? 'bg-brand-600' : 'bg-navy-100'}`} />
@@ -328,7 +328,7 @@ export default function Track() {
                 )}
 
                 {ticket.vitals && (
-                  <div className="mt-4 grid grid-cols-4 gap-2 rounded-xl bg-navy-50 p-3.5 text-xs ring-1 ring-navy-100">
+                  <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-navy-50 p-3.5 text-xs ring-1 ring-navy-100 sm:grid-cols-4">
                     <div>
                       <span className="text-navy-500">BP</span>
                       <p className="font-bold text-navy-950">{ticket.vitals.bp}</p>
@@ -463,7 +463,7 @@ export default function Track() {
                   <p className="text-xs font-bold uppercase tracking-wider text-navy-500">
                     Need Assistance in the Waiting Area?
                   </p>
-                  <div className="mt-3 grid grid-cols-3 gap-2.5">
+                  <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                     <button
                       type="button"
                       onClick={() => triggerAssist('wheelchair')}

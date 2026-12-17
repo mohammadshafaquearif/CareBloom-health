@@ -110,7 +110,20 @@ export function HospitalNavbar({
                 {l.label}
               </Link>
             ))}
-            <div className="grid grid-cols-2 gap-2 pt-2">
+            {onOpenIntake && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false)
+                  onOpenIntake()
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-50 px-3 py-2 text-xs font-bold text-brand-700 ring-1 ring-brand-200"
+              >
+                <UserCheck size={14} />
+                {profile ? `${profile.name} (${profile.age}y)` : 'Patient Info'}
+              </button>
+            )}
+            <div className="grid grid-cols-1 gap-2 pt-2 sm:grid-cols-2">
               <Link to="/check-in" onClick={() => setOpen(false)} className="btn-crimson !py-2.5 text-xs">
                 Book Appointment
               </Link>

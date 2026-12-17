@@ -401,8 +401,8 @@ function Console({ email, onSignOut }: { email?: string; onSignOut: () => void }
         </div>
       </aside>
 
-      <div className="flex-1">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-navy-100 bg-white px-6 py-3.5">
+      <div className="min-w-0 flex-1">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-navy-100 bg-white px-4 py-3.5 sm:px-6">
           <ConnectionPill state={connection} />
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => setShowWalkInModal(true)} className="btn-crimson !py-2 text-xs">
@@ -417,7 +417,7 @@ function Console({ email, onSignOut }: { email?: string; onSignOut: () => void }
           </div>
         </header>
 
-        <main className="mx-auto max-w-6xl space-y-6 p-6">
+        <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
           {/* Live Patient Waiting-Room SOS / Assistance Banner */}
           {assistanceAlerts.length > 0 && (
             <div className="space-y-2">
@@ -512,12 +512,14 @@ function Console({ email, onSignOut }: { email?: string; onSignOut: () => void }
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                 <Stat icon={Users} label="Waiting / Triage" value={stats.waiting} hint={`${stats.triageCount} awaiting vitals`} />
                 <Stat icon={Stethoscope} label="In Consultation" value={stats.inService} />
                 <Stat icon={AlertTriangle} label="SLA Breaches" value={stats.slaBreaches} alert={stats.slaBreaches > 0} hint="exceeding target" />
                 <Stat icon={Timer} label="SLA Compliance" value={`${stats.slaCompliance}%`} hint={stats.avgWait !== null ? `Avg wait ${stats.avgWait}m` : undefined} />
-                <Stat icon={CheckCheck} label="Completed" value={stats.completedToday} />
+                <div className="col-span-2 sm:col-span-1">
+                  <Stat icon={CheckCheck} label="Completed" value={stats.completedToday} />
+                </div>
               </div>
 
               {/* Live Room & Cabin Occupancy Map */}
@@ -891,7 +893,7 @@ function Console({ email, onSignOut }: { email?: string; onSignOut: () => void }
                         </div>
 
                         {docActiveTicket.vitals && (
-                          <div className="mt-4 grid grid-cols-4 gap-2 rounded-xl bg-white p-3 text-xs ring-1 ring-brand-100">
+                          <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-white p-3 text-xs ring-1 ring-brand-100 sm:grid-cols-4">
                             <div><span className="text-navy-500">BP</span><p className="font-bold">{docActiveTicket.vitals.bp}</p></div>
                             <div><span className="text-navy-500">Pulse</span><p className="font-bold">{docActiveTicket.vitals.pulse}</p></div>
                             <div><span className="text-navy-500">SpO₂</span><p className="font-bold">{docActiveTicket.vitals.spo2}</p></div>
