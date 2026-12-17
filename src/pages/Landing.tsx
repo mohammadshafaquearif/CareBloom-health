@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Activity,
+  AlertTriangle,
   ArrowRight,
   Building2,
   CalendarCheck,
@@ -15,6 +16,7 @@ import {
   Monitor,
   Search,
   ShieldCheck,
+  Sparkles,
   Stethoscope,
   UserCheck,
   Video,
@@ -25,6 +27,7 @@ import { HospitalFooter, HospitalNavbar } from '../components/HospitalChrome'
 import { Confetti, Plant } from '../components/Plant'
 import { MascotSays } from '../components/Mascot'
 import { DOCTOR_EXTRA, HEALTH_PACKAGES, SPECIALTY_DETAILS } from '../lib/hospitalCatalog'
+import { analyzeSymptomsWithAi, type TriageSuggestion } from '../lib/ai'
 import {
   avgServiceMinutes,
   clearVisitorProfile,
@@ -345,6 +348,8 @@ export default function Landing() {
   const [profile, setProfile] = useState<VisitorProfile | null>(getVisitorProfile)
   const [showModal, setShowModal] = useState<boolean>(false)
   const [searchQuery, setSearchQuery] = useState('')
+  const [aiTriage, setAiTriage] = useState<TriageSuggestion | null>(null)
+  const [aiBusy, setAiBusy] = useState(false)
   const [activeCoeId, setActiveCoeId] = useState<string>(profile?.departmentId ?? 'cardiac')
 
   const activeTicketId = useMemo(() => getSavedTicket(), [])
@@ -386,6 +391,19 @@ export default function Landing() {
     const matchDept = departments.find((d) => d.name.toLowerCase().includes(q))
     if (matchDept) nav(`/check-in?dept=${matchDept.id}`)
     else nav('/doctors')
+  }
+
+  async function handleAiSymptomGuide(customText?: string) {
+    const query = (customText ?? searchQuery).trim()
+    if (!query) return
+    setAiBusy(true)
+    try {
+      const suggestion = await analyzeSymptomsWithAi(query, 'en')
+      setAiTriage(suggestion)
+      if (suggestion.departmentId) setActiveCoeId(suggestion.departmentId)
+    } finally {
+      setAiBusy(false)
+    }
   }
 
   return (
@@ -463,7 +481,7 @@ export default function Landing() {
                 and turn waiting hours into calm, age-tailored engagement.
               </p>
 
-              {/* Narayana-Style Doctor / Specialty Search Bar */}
+              {/* Narayana-Style Doctor / Specialty Search Bar + AI Symptom Navigator */}
               <form
                 onSubmit={handleQuickSearch}
                 className="mt-7 flex flex-col gap-2 rounded-2xl bg-white p-2.5 text-navy-950 shadow-xl sm:flex-row"
@@ -474,14 +492,80 @@ export default function Landing() {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search Doctor, Specialty, or Symptom (e.g. Cardiac, Neuro, Knee Pain)…"
+                    placeholder="Search Doctor, Specialty, or Symptoms (e.g. chest tightness, migraine, knee pain)…"
                     className="w-full rounded-xl bg-navy-50 py-3 pl-10 pr-4 text-sm font-medium text-navy-950 focus:outline-none focus:ring-2 focus:ring-brand-600"
                   />
                 </div>
-                <button type="submit" className="btn-crimson px-6 py-3 text-sm">
-                  Find Doctor / Book
-                </button>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <button
+                    type="button"
+                    disabled={!searchQuery.trim() || aiBusy}
+                    onClick={() => handleAiSymptomGuide()}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-50 px-4 py-3 text-xs font-extrabold text-brand-700 ring-1 ring-brand-200 transition hover:bg-brand-100 disabled:opacity-50"
+                  >
+                    <Sparkles size={15} /> {aiBusy ? 'Analyzing…' : 'AI Symptom Guide'}
+                  </button>
+                  <button type="submit" className="btn-crimson px-5 py-3 text-sm">
+                    Find Doctor / Book
+                  </button>
+                </div>
               </form>
+
+              {aiTriage && (
+                <div className="mt-4 rounded-2xl bg-white p-4 text-navy-950 shadow-xl ring-1 ring-white/20">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1 text-xs font-extrabold uppercase tracking-wider text-brand-600">
+                          <Sparkles size={13} /> Recommended Specialty: {aiTriage.departmentName}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
+                            aiTriage.urgency === 'emergency'
+                              ? 'bg-crimson-50 text-crimson-700 ring-1 ring-crimson-200'
+                              : aiTriage.urgency === 'priority'
+                                ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                                : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                          }`}
+                        >
+                          {aiTriage.urgency} care
+                        </span>
+                        <span className="rounded-full bg-navy-50 px-2 py-0.5 text-[10px] font-semibold text-navy-500">
+                          {aiTriage.source === 'gemini' ? 'Gemini 2.5 Flash' : 'Clinical Triage Guide'}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-sm font-medium text-navy-800">{aiTriage.summary}</p>
+                      <p className="mt-1 text-xs text-navy-600">
+                        <span className="font-bold text-navy-800">Before Your Visit:</span> {aiTriage.prepAdvice}
+                      </p>
+                      {aiTriage.urgency === 'emergency' && (
+                        <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-crimson-50 px-3 py-1.5 text-xs font-bold text-crimson-700">
+                          <AlertTriangle size={14} /> Urgent red-flag symptom detected — call 24x7 Emergency Desk {hospital.helpline} or proceed straight to ER.
+                        </p>
+                      )}
+                      <p className="mt-2 text-[11px] text-navy-500">
+                        For specialty navigation only, not a clinical diagnosis. Always confirm with an attending physician.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        to={`/check-in?dept=${aiTriage.departmentId}`}
+                        className="btn-primary !py-2 text-xs"
+                      >
+                        Book {aiTriage.departmentName} <ArrowRight size={14} />
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => setAiTriage(null)}
+                        className="rounded-lg p-1.5 text-navy-400 hover:bg-navy-50 hover:text-navy-700"
+                        aria-label="Close suggestion"
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
                 <span className="font-semibold text-brand-200">Popular Searches:</span>

@@ -11,8 +11,12 @@ import {
   type ConsultChannel,
   type Department,
   type Doctor,
+  type FamilyMember,
   type Feedback,
   type HospitalConfig,
+  type LabResultItem,
+  type MedicalRecord,
+  type PrescriptionItem,
   type Priority,
   type Status,
   type Ticket,
@@ -34,6 +38,8 @@ interface EnterpriseStore {
   queue: Ticket[]
   feedback: Feedback[]
   appointments: AppointmentRecord[]
+  medicalRecords: MedicalRecord[]
+  familyMembers: FamilyMember[]
 }
 
 function createRealisticSeed(): EnterpriseStore {
@@ -172,6 +178,50 @@ function createRealisticSeed(): EnterpriseStore {
     },
   ]
 
+  const medicalRecords: MedicalRecord[] = [
+    {
+      id: 501,
+      ticketId: 201,
+      uhid: 'CB-DEMO01',
+      departmentId: 'cardiac',
+      doctorName: 'Dr. Devi Prasad Rao',
+      diagnosis: 'Essential Hypertension & Lipid Monitoring',
+      clinicalNotes: 'BP well-controlled. Continue low-sodium diet and 30 min brisk morning walk.',
+      prescriptions: [
+        { name: 'Telmisartan 40mg', dosage: '1-0-0 (Morning)', days: '30 days' },
+        { name: 'Atorvastatin 10mg', dosage: '0-0-1 (Bedtime)', days: '30 days' },
+      ],
+      labResults: [
+        { test: 'LDL Cholesterol', value: '138 mg/dL', range: '< 100 mg/dL', status: 'high' },
+        { test: 'Fasting Blood Glucose', value: '112 mg/dL', range: '70–99 mg/dL', status: 'high' },
+        { test: 'Serum Creatinine', value: '0.9 mg/dL', range: '0.7–1.3 mg/dL', status: 'normal' },
+      ],
+      followUpDays: 30,
+      createdAt: min(1440 * 12),
+    },
+    {
+      id: 502,
+      ticketId: 202,
+      uhid: 'CB-DEMO01',
+      departmentId: 'lab',
+      doctorName: 'Pathology Team A',
+      diagnosis: 'Annual Preventive Metabolic Panel',
+      clinicalNotes: 'Routine screening completed cleanly.',
+      prescriptions: [
+        { name: 'Vitamin D3 60,000 IU', dosage: 'Once weekly after lunch', days: '8 weeks' },
+      ],
+      labResults: [
+        { test: 'Hemoglobin', value: '13.6 g/dL', range: '13.0–17.0 g/dL', status: 'normal' },
+        { test: 'Vitamin D (25-OH)', value: '18 ng/mL', range: '30–100 ng/mL', status: 'low' },
+        { test: 'TSH', value: '2.4 mIU/L', range: '0.4–4.2 mIU/L', status: 'normal' },
+      ],
+      followUpDays: 60,
+      createdAt: min(1440 * 4),
+    },
+  ]
+
+  const familyMembers: FamilyMember[] = []
+
   return {
     hospital: DEFAULT_HOSPITAL,
     departments: DEFAULT_DEPARTMENTS,
@@ -179,6 +229,8 @@ function createRealisticSeed(): EnterpriseStore {
     queue,
     feedback,
     appointments,
+    medicalRecords,
+    familyMembers,
   }
 }
 
@@ -445,7 +497,7 @@ export function useHospitalStore() {
       status: (a.status as AppointmentRecord['status']) ?? 'booked',
     }))
 
-    setStore({ hospital, departments, doctors, queue, feedback, appointments })
+    setStore({ hospital, departments, doctors, queue, feedback, appointments, medicalRecords: [], familyMembers: [] })
     setLoading(false)
   }, [])
 
@@ -1039,6 +1091,212 @@ export const saveVisitorProfile = (profile: VisitorProfile) => {
     /* ignore */
   }
   syncUserProfile(profile)
+}
+
+export function usePatientEhr(userId: string | null) {
+  const [uhid, setUhid] = useState<string>('CB-DEMO01')
+  const [familyMembers, setFamilyMembers] = useState<FamilyMember[]>([])
+  const [historicalVisits, setHistoricalVisits] = useState<Ticket[]>([])
+  const [records, setRecords] = useState<MedicalRecord[]>([])
+  const [loadingEhr, setLoadingEhr] = useState(true)
+
+  const loadEhr = useCallback(async () => {
+    if (!supabase) {
+      const s = readStore()
+      setUhid('CB-DEMO01')
+      setFamilyMembers(s.familyMembers ?? [])
+      setHistoricalVisits([...s.queue].reverse())
+      setRecords([...(s.medicalRecords ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)))
+      setLoadingEhr(false)
+      return
+    }
+
+    if (!userId) {
+      setHistoricalVisits([])
+      setRecords([])
+      setLoadingEhr(false)
+      return
+    }
+
+    const [profRes, qRes, clinRes, recRes] = await Promise.all([
+      supabase.from('profiles').select('uhid,family_members').eq('id', userId).maybeSingle(),
+      supabase
+        .from('queue')
+        .select('id,user_id,department_id,doctor_id,visit_mode,age_group,priority,room,floor,status,assistance_alert,transferred_from,created_at,called_at,completed_at')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(100),
+      supabase
+        .from('queue_clinical')
+        .select('ticket_id,user_id,patient_label,visit_reason,booking_ref,consult_channel,video_room_url,vitals')
+        .eq('user_id', userId),
+      supabase
+        .from('medical_records')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(50),
+    ])
+
+    if (profRes.data) {
+      setUhid(String(profRes.data.uhid ?? `CB-${userId.slice(0, 6).toUpperCase()}`))
+      setFamilyMembers((profRes.data.family_members as FamilyMember[]) ?? [])
+    } else {
+      setUhid(`CB-${userId.slice(0, 6).toUpperCase()}`)
+    }
+
+    const clinMap = new Map<number, Record<string, unknown>>()
+    for (const c of clinRes.data ?? []) {
+      clinMap.set(Number(c.ticket_id), c as Record<string, unknown>)
+    }
+
+    const visits: Ticket[] = (qRes.data ?? []).map((r: Record<string, unknown>) => {
+      const id = Number(r.id)
+      const c = clinMap.get(id)
+      return {
+        id,
+        userId: (r.user_id as string | null) ?? null,
+        departmentId: String(r.department_id ?? 'cardiac'),
+        doctorId: (r.doctor_id as string | null) ?? null,
+        visitMode: (r.visit_mode as VisitMode) ?? 'walk_in',
+        visitReason: String(c?.visit_reason ?? 'Outpatient Consultation'),
+        bookingRef: (c?.booking_ref as string | null) ?? null,
+        patientLabel: (c?.patient_label as string | null) ?? null,
+        consultChannel: (c?.consult_channel as ConsultChannel) ?? 'hospital',
+        videoRoomUrl: (c?.video_room_url as string | null) ?? null,
+        age_group: (r.age_group as AgeGroup) ?? 'adult',
+        priority: (r.priority as Priority) ?? 'standard',
+        room: (r.room as string | null) ?? null,
+        floor: (r.floor as string | null) ?? null,
+        status: (r.status as Status) ?? 'waiting',
+        vitals: (c?.vitals as VitalsRecord | null) ?? null,
+        assistanceAlert: (r.assistance_alert as AssistanceType | null) ?? null,
+        transferredFrom: (r.transferred_from as string | null) ?? null,
+        created_at: String(r.created_at),
+        called_at: (r.called_at as string | null) ?? null,
+        completed_at: (r.completed_at as string | null) ?? null,
+      }
+    })
+
+    const mappedRecords: MedicalRecord[] = (recRes.data ?? []).map((m: Record<string, unknown>) => ({
+      id: Number(m.id),
+      ticketId: m.ticket_id ? Number(m.ticket_id) : null,
+      userId: (m.user_id as string | null) ?? null,
+      uhid: (m.uhid as string | null) ?? null,
+      departmentId: String(m.department_id ?? 'cardiac'),
+      doctorName: String(m.doctor_name ?? 'CareBloom Specialist'),
+      diagnosis: String(m.diagnosis ?? ''),
+      clinicalNotes: String(m.clinical_notes ?? ''),
+      prescriptions: (m.prescriptions as PrescriptionItem[]) ?? [],
+      labResults: (m.lab_results as LabResultItem[]) ?? [],
+      followUpDays: m.follow_up_days ? Number(m.follow_up_days) : null,
+      createdAt: String(m.created_at),
+    }))
+
+    setHistoricalVisits(visits)
+    setRecords(mappedRecords)
+    setLoadingEhr(false)
+  }, [userId])
+
+  useEffect(() => {
+    loadEhr()
+    if (!supabase) {
+      window.addEventListener('carebloom-enterprise-sync-v4', loadEhr)
+      return () => window.removeEventListener('carebloom-enterprise-sync-v4', loadEhr)
+    }
+    const ch = supabase
+      .channel(`ehr-${Math.random().toString(36).slice(2)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'medical_records' }, () => loadEhr())
+      .subscribe()
+    return () => {
+      supabase?.removeChannel(ch)
+    }
+  }, [loadEhr])
+
+  return { uhid, familyMembers, historicalVisits, records, loadingEhr, reloadEhr: loadEhr }
+}
+
+export async function createMedicalRecord(input: {
+  ticketId: number | null
+  userId?: string | null
+  departmentId: string
+  doctorName: string
+  diagnosis: string
+  clinicalNotes: string
+  prescriptions: PrescriptionItem[]
+  labResults: LabResultItem[]
+  followUpDays: number | null
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) {
+    const s = readStore()
+    const next: MedicalRecord = {
+      id: Date.now(),
+      ticketId: input.ticketId,
+      userId: input.userId ?? null,
+      uhid: 'CB-DEMO01',
+      departmentId: input.departmentId,
+      doctorName: input.doctorName,
+      diagnosis: input.diagnosis,
+      clinicalNotes: input.clinicalNotes,
+      prescriptions: input.prescriptions,
+      labResults: input.labResults,
+      followUpDays: input.followUpDays,
+      createdAt: new Date().toISOString(),
+    }
+    writeStore({ ...s, medicalRecords: [next, ...(s.medicalRecords ?? [])] })
+    return { ok: true }
+  }
+
+  const { error } = await supabase.from('medical_records').insert({
+    ticket_id: input.ticketId,
+    user_id: input.userId ?? null,
+    department_id: input.departmentId,
+    doctor_name: input.doctorName,
+    diagnosis: input.diagnosis,
+    clinical_notes: input.clinicalNotes,
+    prescriptions: input.prescriptions,
+    lab_results: input.labResults,
+    follow_up_days: input.followUpDays,
+  })
+  return error ? { ok: false, error: error.message } : { ok: true }
+}
+
+export async function saveFamilyMembers(
+  userId: string | null,
+  members: FamilyMember[],
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) {
+    const s = readStore()
+    writeStore({ ...s, familyMembers: members.slice(0, 6) })
+    return { ok: true }
+  }
+  if (!userId) return { ok: false, error: 'Sign in required' }
+  const { error } = await supabase
+    .from('profiles')
+    .update({ family_members: members.slice(0, 6) })
+    .eq('id', userId)
+  return error ? { ok: false, error: error.message } : { ok: true }
+}
+
+export async function seedSampleMedicalRecord(userId: string | null): Promise<{ ok: boolean; error?: string }> {
+  return createMedicalRecord({
+    ticketId: null,
+    userId,
+    departmentId: 'cardiac',
+    doctorName: 'Dr. Devi Prasad Rao',
+    diagnosis: 'Preventive Cardiac & Metabolic Screening',
+    clinicalNotes: 'Continue morning walks 30 mins daily. Repeat lipid panel after 30 days.',
+    prescriptions: [
+      { name: 'Atorvastatin 10mg', dosage: '0-0-1 (After Dinner)', days: '30 days' },
+      { name: 'Vitamin D3 60,000 IU', dosage: 'Once weekly', days: '8 weeks' },
+    ],
+    labResults: [
+      { test: 'LDL Cholesterol', value: '138 mg/dL', range: '< 100 mg/dL', status: 'high' },
+      { test: 'HbA1c', value: '6.2%', range: '4.0–5.6%', status: 'high' },
+      { test: 'Hemoglobin', value: '14.1 g/dL', range: '13.0–17.0 g/dL', status: 'normal' },
+    ],
+    followUpDays: 30,
+  })
 }
 
 export const clearVisitorProfile = () => {

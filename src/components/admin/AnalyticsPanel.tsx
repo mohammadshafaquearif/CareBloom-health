@@ -1,4 +1,6 @@
-import { Download, Star, TrendingUp, Users } from 'lucide-react'
+import { useState } from 'react'
+import { Download, RefreshCw, Sparkles, Star, TrendingUp, Users } from 'lucide-react'
+import { generateOpsInsightsWithAi, type OpsAiSummary } from '../../lib/ai'
 import { avgServiceMinutes, minutesBetween, ticketLabel } from '../../lib/queue'
 import { AGE_GROUPS, type AgeGroup, type Department, type Feedback, type Ticket } from '../../lib/types'
 
@@ -30,6 +32,43 @@ export function AnalyticsPanel({
     count: rows.filter((r) => new Date(r.created_at).getHours() === h).length,
   }))
   const maxHourCount = Math.max(1, ...hourlyBuckets.map((b) => b.count))
+
+  const [aiBrief, setAiBrief] = useState<OpsAiSummary | null>(null)
+  const [aiLoading, setAiLoading] = useState(false)
+
+  async function runOpsCoPilot() {
+    setAiLoading(true)
+    const waitingTickets = rows.filter((r) => r.status === 'waiting')
+    const triageTickets = rows.filter((r) => r.status === 'triage')
+    const inServiceTickets = rows.filter((r) => r.status === 'in_service')
+    const slaMap = new Map(departments.map((d) => [d.id, d.slaMinutes]))
+    const activeWaiting = rows.filter((r) => r.status === 'waiting' || r.status === 'triage')
+    const slaBreaches = activeWaiting.filter(
+      (r) => minutesBetween(r.created_at) > (slaMap.get(r.departmentId) ?? 20),
+    ).length
+    const called = rows.filter((r) => r.called_at)
+    const avgWait = called.length
+      ? Math.round(called.reduce((acc, r) => acc + minutesBetween(r.created_at, r.called_at!), 0) / called.length)
+      : null
+    const deptBreakdown = departments.map((d) => ({
+      name: d.name,
+      waiting: activeWaiting.filter((r) => r.departmentId === d.id).length,
+      slaMinutes: d.slaMinutes,
+    }))
+    try {
+      const res = await generateOpsInsightsWithAi({
+        waiting: waitingTickets.length,
+        triageCount: triageTickets.length,
+        inService: inServiceTickets.length,
+        slaBreaches,
+        avgWait,
+        deptBreakdown,
+      })
+      setAiBrief(res)
+    } finally {
+      setAiLoading(false)
+    }
+  }
 
   function exportCsv() {
     const header = 'Token,Department,AgeGroup,Priority,Status,Room,WaitMinutes,CreatedAt\n'
@@ -68,6 +107,51 @@ export function AnalyticsPanel({
           <Download size={16} /> Export CSV Report
         </button>
       </div>
+
+      {/* CareBloom AI Hospital Operations Co-Pilot */}
+      <section className="rounded-2xl bg-gradient-to-r from-brand-900 via-brand-700 to-navy-900 p-6 text-white shadow-card">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-gold-400">
+              <Sparkles size={14} /> AI Hospital Operations Co-Pilot
+            </p>
+            <h3 className="mt-1 text-lg font-extrabold">Live OPD Bottleneck &amp; Staffing Advisor</h3>
+          </div>
+          <button
+            type="button"
+            disabled={aiLoading}
+            onClick={runOpsCoPilot}
+            className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-brand-700 shadow-sm transition hover:bg-brand-50 disabled:opacity-60"
+          >
+            <RefreshCw size={14} className={aiLoading ? 'animate-spin' : ''} />
+            {aiLoading ? 'Analyzing Queue Telemetry…' : aiBrief ? 'Refresh Shift Brief' : 'Generate Shift Brief'}
+          </button>
+        </div>
+
+        {aiBrief ? (
+          <div className="mt-4 rounded-xl bg-white/10 p-4 ring-1 ring-white/15">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-bold text-white">{aiBrief.headline}</p>
+              <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-gold-200">
+                {aiBrief.source === 'gemini' ? 'Powered by Gemini 2.5 Flash' : 'Smart Ops Rules'}
+              </span>
+            </div>
+            <ul className="mt-3 space-y-1.5 text-xs text-brand-100">
+              {aiBrief.actions.map((action, i) => (
+                <li key={i} className="flex items-start gap-2">
+                  <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-gold-400" />
+                  <span>{action}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p className="mt-3 text-xs text-brand-100">
+            Click &ldquo;Generate Shift Brief&rdquo; to evaluate waiting load, triage bottlenecks, and SLA breach risks
+            across all active Centers of Excellence.
+          </p>
+        )}
+      </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Department SLA & Wait Pace */}

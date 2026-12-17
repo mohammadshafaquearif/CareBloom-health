@@ -10,11 +10,14 @@ import {
   CheckCheck,
   Clock,
   DoorOpen,
+  FilePlus2,
+  FlaskConical,
   LayoutGrid,
   LogOut,
   Megaphone,
   Monitor,
   PauseCircle,
+  Pill,
   PlusCircle,
   RotateCcw,
   Settings,
@@ -44,6 +47,7 @@ import { SettingsPanel } from '../components/admin/SettingsPanel'
 import {
   callNextPatient,
   createCheckIn,
+  createMedicalRecord,
   minutesBetween,
   queueStats,
   requestAssistance,
@@ -56,7 +60,15 @@ import {
   useHospitalStore,
   useTick,
 } from '../lib/queue'
-import { AGE_GROUPS, type AcuityLevel, type AgeGroup, type Priority, type Ticket } from '../lib/types'
+import {
+  AGE_GROUPS,
+  type AcuityLevel,
+  type AgeGroup,
+  type LabResultItem,
+  type PrescriptionItem,
+  type Priority,
+  type Ticket,
+} from '../lib/types'
 
 type Tab = 'desk' | 'triage' | 'doctor' | 'analytics' | 'setup'
 
@@ -226,6 +238,14 @@ function Console({ email, onSignOut }: { email?: string; onSignOut: () => void }
   const [spo2, setSpo2] = useState('98%')
   const [temp, setTemp] = useState('98.4°F')
   const [acuity, setAcuity] = useState<AcuityLevel>('green')
+
+  // Doctor Cabin e-Prescription & Lab Report Issuer
+  const [showRxForm, setShowRxForm] = useState(false)
+  const [rxDiagnosis, setRxDiagnosis] = useState('')
+  const [rxNotes, setRxNotes] = useState('')
+  const [rxFollowUpDays, setRxFollowUpDays] = useState('14')
+  const [rxMeds, setRxMeds] = useState<PrescriptionItem[]>([{ name: '', dosage: '', days: '' }])
+  const [rxLabs, setRxLabs] = useState<LabResultItem[]>([])
 
   const filtered = useMemo(
     () => (deptFilter === 'all' ? rows : rows.filter((t) => t.departmentId === deptFilter)),
@@ -933,7 +953,274 @@ function Console({ email, onSignOut }: { email?: string; onSignOut: () => void }
                         <button type="button" onClick={() => handleTransfer(docActiveTicket, 'pharmacy')} className="btn-secondary">
                           <ArrowRightLeft size={14} /> Pharmacy
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowRxForm((v) => !v)}
+                          className="btn-secondary"
+                        >
+                          <FilePlus2 size={14} /> {showRxForm ? 'Hide e-Rx / Lab' : 'Issue e-Rx & Lab Report'}
+                        </button>
                       </div>
+
+                      {showRxForm && (
+                        <div className="rounded-2xl border border-brand-200 bg-slate-50 p-4 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-brand-700">
+                              <FilePlus2 size={14} /> Digital e-Prescription &amp; Lab Vault Record
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRxDiagnosis('OPD Clinical Evaluation — Stable')
+                                setRxNotes('Low-sodium balanced diet, 30 min daily brisk walk, monitor home BP twice weekly.')
+                                setRxFollowUpDays('14')
+                                setRxMeds([
+                                  { name: 'Tab. Telma 40mg', dosage: '1-0-0 (After breakfast)', days: '30 days' },
+                                  { name: 'Tab. Atorva 10mg', dosage: '0-0-1 (Bedtime)', days: '30 days' },
+                                ])
+                                setRxLabs([
+                                  { test: 'HbA1c', value: '6.1%', range: '< 5.7%', status: 'high' },
+                                  { test: 'Fasting Blood Glucose', value: '102 mg/dL', range: '70-100 mg/dL', status: 'high' },
+                                  { test: 'Serum Creatinine', value: '0.9 mg/dL', range: '0.7-1.3 mg/dL', status: 'normal' },
+                                ])
+                              }}
+                              className="text-[11px] font-bold text-brand-600 hover:underline"
+                            >
+                              Fill Clinical Template
+                            </button>
+                          </div>
+
+                          <div className="grid gap-2.5 sm:grid-cols-3">
+                            <label className="block text-[11px] font-bold text-navy-600 sm:col-span-2">
+                              Primary Diagnosis
+                              <input
+                                type="text"
+                                value={rxDiagnosis}
+                                onChange={(e) => setRxDiagnosis(e.target.value)}
+                                placeholder="e.g. Essential Hypertension, Controlled"
+                                className="mt-1 w-full rounded-xl border-0 bg-white px-3 py-2 text-xs font-semibold text-navy-950 ring-1 ring-navy-100"
+                              />
+                            </label>
+                            <label className="block text-[11px] font-bold text-navy-600">
+                              Follow-up (Days)
+                              <input
+                                type="number"
+                                min={0}
+                                max={180}
+                                value={rxFollowUpDays}
+                                onChange={(e) => setRxFollowUpDays(e.target.value)}
+                                className="mt-1 w-full rounded-xl border-0 bg-white px-3 py-2 text-xs font-semibold text-navy-950 ring-1 ring-navy-100"
+                              />
+                            </label>
+                          </div>
+
+                          <label className="block text-[11px] font-bold text-navy-600">
+                            Doctor Clinical Notes &amp; Lifestyle Advice
+                            <textarea
+                              rows={2}
+                              value={rxNotes}
+                              onChange={(e) => setRxNotes(e.target.value)}
+                              placeholder="Diet, warning signs, repeat investigations…"
+                              className="mt-1 w-full rounded-xl border-0 bg-white px-3 py-2 text-xs font-medium text-navy-950 ring-1 ring-navy-100"
+                            />
+                          </label>
+
+                          {/* Medications */}
+                          <div>
+                            <div className="flex items-center justify-between">
+                              <span className="flex items-center gap-1 text-[11px] font-bold text-navy-600">
+                                <Pill size={12} className="text-brand-600" /> Medications
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setRxMeds((m) => [...m, { name: '', dosage: '', days: '' }])}
+                                className="text-[11px] font-bold text-brand-600 hover:underline"
+                              >
+                                + Add Medicine
+                              </button>
+                            </div>
+                            <div className="mt-1.5 space-y-1.5">
+                              {rxMeds.map((m, idx) => (
+                                <div key={idx} className="grid grid-cols-1 gap-1.5 sm:grid-cols-12">
+                                  <input
+                                    type="text"
+                                    placeholder="Medicine name"
+                                    value={m.name}
+                                    onChange={(e) =>
+                                      setRxMeds((list) => list.map((x, i) => (i === idx ? { ...x, name: e.target.value } : x)))
+                                    }
+                                    className="rounded-lg border-0 bg-white px-2.5 py-1.5 text-xs ring-1 ring-navy-100 sm:col-span-5"
+                                  />
+                                  <input
+                                    type="text"
+                                    placeholder="Dosage (1-0-1)"
+                                    value={m.dosage}
+                                    onChange={(e) =>
+                                      setRxMeds((list) => list.map((x, i) => (i === idx ? { ...x, dosage: e.target.value } : x)))
+                                    }
+                                    className="rounded-lg border-0 bg-white px-2.5 py-1.5 text-xs ring-1 ring-navy-100 sm:col-span-4"
+                                  />
+                                  <input
+                                    type="text"
+                                    placeholder="Days"
+                                    value={m.days}
+                                    onChange={(e) =>
+                                      setRxMeds((list) => list.map((x, i) => (i === idx ? { ...x, days: e.target.value } : x)))
+                                    }
+                                    className="rounded-lg border-0 bg-white px-2.5 py-1.5 text-xs ring-1 ring-navy-100 sm:col-span-2"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setRxMeds((list) => list.filter((_, i) => i !== idx))}
+                                    className="rounded-lg bg-white px-2 text-xs font-bold text-navy-400 ring-1 ring-navy-100 hover:text-crimson-600 sm:col-span-1"
+                                    title="Remove"
+                                  >
+                                    <X size={12} className="mx-auto" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+
+                          {/* Lab Results */}
+                          <div>
+                            <div className="flex items-center justify-between">
+                              <span className="flex items-center gap-1 text-[11px] font-bold text-navy-600">
+                                <FlaskConical size={12} className="text-brand-600" /> Lab Findings (Optional)
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setRxLabs((l) => [...l, { test: '', value: '', range: '', status: 'normal' }])
+                                }
+                                className="text-[11px] font-bold text-brand-600 hover:underline"
+                              >
+                                + Add Lab Parameter
+                              </button>
+                            </div>
+                            {rxLabs.length > 0 && (
+                              <div className="mt-1.5 space-y-1.5">
+                                {rxLabs.map((l, idx) => (
+                                  <div key={idx} className="grid grid-cols-1 gap-1.5 sm:grid-cols-12">
+                                    <input
+                                      type="text"
+                                      placeholder="Test (e.g. HbA1c)"
+                                      value={l.test}
+                                      onChange={(e) =>
+                                        setRxLabs((list) => list.map((x, i) => (i === idx ? { ...x, test: e.target.value } : x)))
+                                      }
+                                      className="rounded-lg border-0 bg-white px-2.5 py-1.5 text-xs ring-1 ring-navy-100 sm:col-span-4"
+                                    />
+                                    <input
+                                      type="text"
+                                      placeholder="Value"
+                                      value={l.value}
+                                      onChange={(e) =>
+                                        setRxLabs((list) => list.map((x, i) => (i === idx ? { ...x, value: e.target.value } : x)))
+                                      }
+                                      className="rounded-lg border-0 bg-white px-2.5 py-1.5 text-xs ring-1 ring-navy-100 sm:col-span-3"
+                                    />
+                                    <input
+                                      type="text"
+                                      placeholder="Normal Range"
+                                      value={l.range}
+                                      onChange={(e) =>
+                                        setRxLabs((list) => list.map((x, i) => (i === idx ? { ...x, range: e.target.value } : x)))
+                                      }
+                                      className="rounded-lg border-0 bg-white px-2.5 py-1.5 text-xs ring-1 ring-navy-100 sm:col-span-2"
+                                    />
+                                    <select
+                                      value={l.status}
+                                      onChange={(e) =>
+                                        setRxLabs((list) =>
+                                          list.map((x, i) =>
+                                            i === idx ? { ...x, status: e.target.value as LabResultItem['status'] } : x,
+                                          ),
+                                        )
+                                      }
+                                      className="rounded-lg border-0 bg-white px-2 py-1.5 text-xs font-bold ring-1 ring-navy-100 sm:col-span-2"
+                                    >
+                                      <option value="normal">Normal</option>
+                                      <option value="high">High</option>
+                                      <option value="low">Low</option>
+                                    </select>
+                                    <button
+                                      type="button"
+                                      onClick={() => setRxLabs((list) => list.filter((_, i) => i !== idx))}
+                                      className="rounded-lg bg-white px-2 text-xs font-bold text-navy-400 ring-1 ring-navy-100 hover:text-crimson-600 sm:col-span-1"
+                                      title="Remove"
+                                    >
+                                      <X size={12} className="mx-auto" />
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            <button
+                              type="button"
+                              disabled={!rxDiagnosis.trim() || busy === 'doc-rx'}
+                              onClick={() =>
+                                act('doc-rx', async () => {
+                                  const res = await createMedicalRecord({
+                                    ticketId: docActiveTicket.id,
+                                    userId: docActiveTicket.userId ?? null,
+                                    departmentId: docActiveTicket.departmentId,
+                                    doctorName: selectedDoc?.name ?? 'Duty Specialist',
+                                    diagnosis: rxDiagnosis.trim(),
+                                    clinicalNotes: rxNotes.trim() || 'Advised follow-up as scheduled.',
+                                    prescriptions: rxMeds.filter((m) => m.name.trim()),
+                                    labResults: rxLabs.filter((l) => l.test.trim() && l.value.trim()),
+                                    followUpDays: rxFollowUpDays ? Number(rxFollowUpDays) : null,
+                                  })
+                                  if (!res.ok) return { ok: false, text: res.error ?? 'Could not save clinical record.' }
+                                  setShowRxForm(false)
+                                  setRxDiagnosis('')
+                                  setRxNotes('')
+                                  setRxMeds([{ name: '', dosage: '', days: '' }])
+                                  setRxLabs([])
+                                  return { ok: true, text: 'e-Prescription & Lab Record published to Patient Health Vault.' }
+                                })
+                              }
+                              className="btn-secondary !py-2 text-xs"
+                            >
+                              Save to Health Vault
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!rxDiagnosis.trim() || busy === 'doc-rx-complete'}
+                              onClick={() =>
+                                act('doc-rx-complete', async () => {
+                                  const res = await createMedicalRecord({
+                                    ticketId: docActiveTicket.id,
+                                    userId: docActiveTicket.userId ?? null,
+                                    departmentId: docActiveTicket.departmentId,
+                                    doctorName: selectedDoc?.name ?? 'Duty Specialist',
+                                    diagnosis: rxDiagnosis.trim(),
+                                    clinicalNotes: rxNotes.trim() || 'Advised follow-up as scheduled.',
+                                    prescriptions: rxMeds.filter((m) => m.name.trim()),
+                                    labResults: rxLabs.filter((l) => l.test.trim() && l.value.trim()),
+                                    followUpDays: rxFollowUpDays ? Number(rxFollowUpDays) : null,
+                                  })
+                                  if (!res.ok) return { ok: false, text: res.error ?? 'Could not save clinical record.' }
+                                  await updateTicketStatus(docActiveTicket.id, 'completed')
+                                  setShowRxForm(false)
+                                  setRxDiagnosis('')
+                                  setRxNotes('')
+                                  setRxMeds([{ name: '', dosage: '', days: '' }])
+                                  setRxLabs([])
+                                  return { ok: true, text: 'e-Prescription published & consultation marked completed.' }
+                                })
+                              }
+                              className="btn-primary !py-2 text-xs"
+                            >
+                              <CheckCheck size={14} /> Publish e-Rx &amp; Complete Visit
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="mt-4 rounded-2xl bg-navy-50 p-8 text-center">

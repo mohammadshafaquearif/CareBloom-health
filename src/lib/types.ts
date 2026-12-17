@@ -71,6 +71,42 @@ export interface Feedback {
   createdAt: string
 }
 
+export interface PrescriptionItem {
+  name: string
+  dosage: string
+  days: string
+}
+
+export interface LabResultItem {
+  test: string
+  value: string
+  range: string
+  status: 'normal' | 'high' | 'low'
+}
+
+export interface MedicalRecord {
+  id: number
+  ticketId: number | null
+  userId?: string | null
+  uhid?: string | null
+  departmentId: string
+  doctorName: string
+  diagnosis: string
+  clinicalNotes: string
+  prescriptions: PrescriptionItem[]
+  labResults: LabResultItem[]
+  followUpDays: number | null
+  createdAt: string
+}
+
+export interface FamilyMember {
+  id: string
+  name: string
+  age: number
+  relation: string
+  gender: Gender
+}
+
 export interface AppointmentRecord {
   id?: number
   bookingCode: string

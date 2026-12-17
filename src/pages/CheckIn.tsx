@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
+  AlertTriangle,
   ArrowRight,
   Building2,
   CalendarCheck,
@@ -9,6 +10,7 @@ import {
   HeartHandshake,
   Search,
   ShieldCheck,
+  Sparkles,
   Stethoscope,
   UserRoundCheck,
   Video,
@@ -16,6 +18,7 @@ import {
 import { HospitalFooter, HospitalNavbar } from '../components/HospitalChrome'
 import { ErrorBox, LanguageToggle } from '../components/ui'
 import { COPY } from '../lib/i18n'
+import { analyzeSymptomsWithAi, type TriageSuggestion } from '../lib/ai'
 import {
   avgServiceMinutes,
   bookAppointmentSlot,
@@ -79,6 +82,10 @@ export default function CheckIn() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [existing, setExisting] = useState<number | null>(getSavedTicket())
+  const [showAiGuide, setShowAiGuide] = useState(false)
+  const [symptomInput, setSymptomInput] = useState('')
+  const [aiBusy, setAiBusy] = useState(false)
+  const [aiSuggestion, setAiSuggestion] = useState<TriageSuggestion | null>(null)
 
   useEffect(() => {
     if (loading || !existing) return
@@ -375,6 +382,85 @@ export default function CheckIn() {
                   )}
                 </div>
               )}
+
+              {/* Collapsible AI Symptom Navigator */}
+              <div className="rounded-xl border border-brand-200 bg-brand-50/60 p-3.5">
+                <button
+                  type="button"
+                  onClick={() => setShowAiGuide((v) => !v)}
+                  className="flex w-full items-center justify-between text-left text-xs font-extrabold text-brand-700"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Sparkles size={14} /> Not sure which department? Describe symptoms for AI guidance
+                  </span>
+                  <span className="text-[11px] font-bold underline">{showAiGuide ? 'Hide' : 'Open Guide'}</span>
+                </button>
+                {showAiGuide && (
+                  <div className="mt-3 space-y-2.5">
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <input
+                        type="text"
+                        value={symptomInput}
+                        onChange={(e) => setSymptomInput(e.target.value)}
+                        placeholder="e.g. persistent fever with sore throat, knee swelling, migraine…"
+                        className="flex-1 rounded-xl border-0 bg-white px-3.5 py-2 text-xs font-medium text-navy-950 ring-1 ring-brand-200 focus:outline-none focus:ring-2 focus:ring-brand-600"
+                      />
+                      <button
+                        type="button"
+                        disabled={!symptomInput.trim() || aiBusy}
+                        onClick={async () => {
+                          setAiBusy(true)
+                          try {
+                            const res = await analyzeSymptomsWithAi(symptomInput.trim(), lang)
+                            setAiSuggestion(res)
+                            if (activeDepts.some((d) => d.id === res.departmentId)) {
+                              pickDepartment(res.departmentId)
+                            }
+                            if (res.urgency === 'priority' || res.urgency === 'emergency') {
+                              setSeniorPriority(true)
+                            }
+                          } finally {
+                            setAiBusy(false)
+                          }
+                        }}
+                        className="btn-primary !py-2 text-xs"
+                      >
+                        <Sparkles size={13} /> {aiBusy ? 'Matching…' : 'Recommend Specialty'}
+                      </button>
+                    </div>
+                    {aiSuggestion && (
+                      <div className="rounded-xl bg-white p-3 text-xs ring-1 ring-brand-100">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-extrabold text-brand-700">
+                            Selected: {aiSuggestion.departmentName}
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              aiSuggestion.urgency === 'emergency'
+                                ? 'bg-crimson-50 text-crimson-700'
+                                : aiSuggestion.urgency === 'priority'
+                                  ? 'bg-amber-50 text-amber-800'
+                                  : 'bg-emerald-50 text-emerald-700'
+                            }`}
+                          >
+                            {aiSuggestion.urgency} · {aiSuggestion.source === 'gemini' ? 'Gemini AI' : 'Smart Guide'}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-navy-700">{aiSuggestion.summary}</p>
+                        <p className="mt-1 text-navy-500">Prep tip: {aiSuggestion.prepAdvice}</p>
+                        {aiSuggestion.urgency === 'emergency' && (
+                          <p className="mt-1.5 flex items-center gap-1 font-bold text-crimson-700">
+                            <AlertTriangle size={12} /> Urgent symptom flagged — please alert Emergency Reception on arrival.
+                          </p>
+                        )}
+                        <p className="mt-1.5 text-[10px] text-navy-400">
+                          Navigation guidance only, not a medical diagnosis.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
 
               {/* Specialty */}
               <div>

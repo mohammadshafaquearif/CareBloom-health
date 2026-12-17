@@ -37,12 +37,14 @@ React 19 + Vite + TypeScript SPA (Vercel)
   └─ Protected Staff Command    (/admin, /staff-login)     ── Role-Gated (admin/clinic_staff)
           │
           ▼
-     Supabase Backend
-       ├─ Postgres Tables: profiles, departments, doctors, queue, feedback
-       ├─ Row Level Security (RLS) + is_hospital_staff() JWT role guard
-       ├─ Atomic RPC: public.call_next(p_department, p_doctor_id, p_room)
-       ├─ Auth: Email/Password + Google OAuth + handle_new_user() trigger
-       └─ Realtime: postgres_changes live sync across all connected screens
+      Supabase + Vercel Serverless Backend
+        ├─ Postgres Tables: profiles (UHID + family_members), departments, doctors, queue,
+        │  queue_clinical, appointments, medical_records, feedback, hospital_settings
+        ├─ Row Level Security (RLS) + is_hospital_staff() JWT role guard
+        ├─ Atomic RPCs: call_next(), request_assistance(), book_appointment()
+        ├─ Auth: Email/Password + Google OAuth + handle_new_user() trigger
+        ├─ Realtime: postgres_changes live sync across all connected screens
+        └─ Vercel Serverless (/api/ai): Gemini 2.5 Flash triage, lab explainer & ops co-pilot
 ```
 
 > **Automatic Fallback:** If `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` are not configured locally, CareBloom automatically runs in **Local Demo Sync Mode** using `localStorage` + `BroadcastChannel` for instant multi-tab testing.
@@ -54,7 +56,7 @@ React 19 + Vite + TypeScript SPA (Vercel)
 ### 1. Public Multispecialty Hospital Portal
 | Route | Page | Capabilities |
 |---|---|---|
-| `/` | Hospital Homepage | Hero search by doctor/specialty/symptom, quick care action cards, interactive **Centers of Excellence** explorer with live wait times, featured specialists, preventive packages, and smart OPD preview |
+| `/` | Hospital Homepage | Hero search + **AI Symptom Guide** (recommended specialty, urgency & prep advice), quick care action cards, interactive **Centers of Excellence** explorer with live wait times, featured specialists, preventive packages, and smart OPD preview |
 | `/specialties` | Centers of Excellence | 8 specialty departments (*Cardiac, Neuro, Oncology, Orthopaedics, Gynaecology, Diagnostics & Imaging, Pathology Lab, Pharmacy*) with procedures, symptoms, floor details, and live OPD wait counts |
 | `/doctors` | Find a Doctor | Searchable specialist directory with qualifications, experience, languages, consultation fees, live queue length, and 1-click booking |
 | `/health-checks` | Preventive Packages | *Comprehensive Cardiac Check*, *Executive Full Body*, *Senior Citizen Gold*, and *Women Wellness* packages with instant diagnostic token generation |
@@ -62,9 +64,9 @@ React 19 + Vite + TypeScript SPA (Vercel)
 ### 2. Patient Check-In, Auth & Live Companion
 | Route | Page | Capabilities |
 |---|---|---|
-| `/check-in` | Appointment & OPD Kiosk | Walk-in or Pre-Booked Appointment check-in (supports sample reference lookup like `NH-4021`), specialty & doctor selection, optional patient initials, Senior Priority flag, live wait board, and **English / हिंदी** toggle |
+| `/check-in` | Appointment & OPD Kiosk | Walk-in or Pre-Booked Appointment check-in with live slot availability, optional **AI Symptom Guidance**, specialty & doctor selection, In-Hospital OPD vs Video Consult room, Senior Priority flag, and **English / हिंदी** toggle |
 | `/login` | Patient Portal Auth | Email/Password **Sign In & Sign Up** + **Continue with Google** (Supabase OAuth) |
-| `/my-visits` | Patient History | View active and past OPD tokens, recorded vitals, doctor/room details, and quick re-booking |
+| `/my-visits` | Patient Health Vault | **UHID & Family Profiles** (up to 6 members), full longitudinal **Consultation History** across dates, **Digital e-Prescriptions & Lab Reports** with high/low abnormal flags, printable records, and **Gemini AI Plain-Language Explainer** |
 | `/track/:id` | Live OPD Companion | 5-stage clinical journey (`Check-In → Vitals → Queue → Doctor → Complete`), dynamic rolling-average wait estimate, floor/room navigation, printable OPD slip, waiting-area assistance alerts (**Wheelchair / Escort & Water / Feel Unwell**), post-visit CSAT rating, and **Age-Adaptive Wait Activities** |
 
 ### 3. Age-Adaptive Wait Care (`AgePlayHub`)
@@ -77,7 +79,7 @@ Wait activities adapt automatically to the patient's age group and **pause the m
 | Route | Page | Capabilities |
 |---|---|---|
 | `/display` | Lobby TV Board | Fullscreen dark signage showing **Now Serving** cards (Token, Room, Floor, Doctor), priority-sorted **Up Next** queue, department counts, scrolling hospital ticker, QR code, and **Web Audio Chime + Web Speech Voice Announcements** |
-| `/admin` / `/staff-login` | Hospital Command Center | Role-gated 5-workspace console:<br>1. **Queue & Floor Map:** Live room occupancy grid, SLA breach warnings, Urgent priority toggle, Hold/Recall, Desk Walk-In issuance, and live **Patient Assistance Alerts**.<br>2. **Nurse Vitals Station:** Record `BP`, `Pulse`, `SpO₂`, `Temp`, and `Green/Amber/Red` acuity (`Red` auto-promotes to Urgent).<br>3. **Doctor Cabin Console:** View patient vitals, call next patient, complete visit, or 1-click transfer to **Imaging / Lab / Pharmacy**.<br>4. **SLA & Analytics:** Department SLA compliance bars, 6-hour inflow chart, age usage breakdown, CSAT ratings, and **CSV Report Export**.<br>5. **Hospital Setup:** White-label hospital name, campus switcher, TV ticker notice, and department/doctor management. |
+| `/admin` / `/staff-login` | Hospital Command Center | Role-gated 5-workspace console:<br>1. **Queue & Floor Map:** Live room occupancy grid, SLA breach warnings, Urgent priority toggle, Hold/Recall, Desk Walk-In issuance, and live **Patient Assistance Alerts**.<br>2. **Nurse Vitals Station:** Record `BP`, `Pulse`, `SpO₂`, `Temp`, and `Green/Amber/Red` acuity (`Red` auto-promotes to Urgent).<br>3. **Doctor Cabin Console:** View patient vitals, issue **Digital e-Prescriptions & Lab Reports** directly into the patient's Health Vault, call next patient, complete visit, or 1-click transfer to **Imaging / Lab / Pharmacy**.<br>4. **SLA & Analytics:** **AI Hospital Operations Co-Pilot** (shift staffing/bottleneck brief), department SLA compliance bars, 6-hour inflow chart, age usage breakdown, CSAT ratings, and **CSV Report Export**.<br>5. **Hospital Setup:** White-label hospital name, campus switcher, TV ticker notice, and department/doctor management. |
 
 ---
 
@@ -109,8 +111,16 @@ VITE_SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY
 
 > **Security:** Never place a Supabase `service_role` or `sb_secret_...` key in client-side `.env` files.
 
-### 3. Run Database Migration
-Open your **Supabase Dashboard → SQL Editor → New query**, paste the contents of [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql), and click **Run**.
+### 3. Run Database Migrations
+Open your **Supabase Dashboard → SQL Editor → New query** and run the migrations in order:
+1. [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql) — Core hospital tables, RLS, `call_next()` RPC, and Realtime.
+2. [`supabase/migrations/002_hardening.sql`](supabase/migrations/002_hardening.sql) — PII separation (`queue_clinical`), `request_assistance()` & `book_appointment()` RPCs, and live slot booking.
+3. [`supabase/migrations/003_ehr_and_ai.sql`](supabase/migrations/003_ehr_and_ai.sql) — Patient UHID, family member profiles, and persistent longitudinal `medical_records` (e-Prescriptions & Lab Results).
+
+### 4. Configure Gemini AI (Optional, Server-Side Only)
+CareBloom includes a Vercel Serverless endpoint ([`api/ai.ts`](api/ai.ts)) backed by **Gemini 2.5 Flash** for symptom navigation, plain-language lab/prescription explanations, and hospital ops shift briefs.
+- Add `GEMINI_API_KEY` in **Vercel Project Settings → Environment Variables** (never prefix with `VITE_`).
+- Without `GEMINI_API_KEY` set (including local `npm run dev`), the app gracefully uses deterministic clinical & operational fallback logic.
 
 ### 4. Enable Google OAuth (Optional)
 1. In **Google Cloud Console**, create an OAuth 2.0 Client ID (`Web application`) with:
@@ -151,11 +161,15 @@ Deploy via Vercel CLI or GitHub integration with `VITE_SUPABASE_URL` and `VITE_S
 ## Project Structure
 
 ```text
+├── api/
+│   └── ai.ts                      # Vercel Serverless Gemini 2.5 Flash endpoint (triage, report explainer, ops brief)
 ├── public/
 │   └── favicon.svg
 ├── supabase/
 │   └── migrations/
-│       └── 001_init.sql           # Postgres tables, triggers, RLS policies, call_next() RPC, Realtime
+│       ├── 001_init.sql           # Postgres tables, triggers, RLS policies, call_next() RPC, Realtime
+│       ├── 002_hardening.sql      # PII isolation (queue_clinical), slot booking & guest SOS RPCs
+│       └── 003_ehr_and_ai.sql     # UHID, family profiles & longitudinal medical_records table
 ├── src/
 │   ├── components/
 │   │   ├── admin/
@@ -175,6 +189,7 @@ Deploy via Vercel CLI or GitHub integration with `VITE_SUPABASE_URL` and `VITE_S
 │   │   ├── Plant.tsx              # Queue-progress growing plant & confetti
 │   │   └── ui.tsx                 # Badges, connection pill, language toggle & shared UI
 │   ├── lib/
+│   │   ├── ai.ts                  # Client AI wrapper calling /api/ai with clinical fallback
 │   │   ├── auth.ts                # Email, Google OAuth, session & staff role hooks
 │   │   ├── hospitalCatalog.ts     # Specialty details, doctor metadata & health packages
 │   │   ├── i18n.ts                # English & Hindi localization dictionary
