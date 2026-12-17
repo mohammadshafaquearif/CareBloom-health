@@ -5,8 +5,10 @@ import {
   DEFAULT_DOCTORS,
   DEFAULT_HOSPITAL,
   type AgeGroup,
+  type AppointmentRecord,
   type AssistanceType,
   type Connection,
+  type ConsultChannel,
   type Department,
   type Doctor,
   type Feedback,
@@ -19,8 +21,8 @@ import {
   type VitalsRecord,
 } from './types'
 
-const STORE_KEY = 'carebloom.narayana.enterprise.v3'
-const DEMO_CHANNEL = 'carebloom-enterprise-sync-v3'
+const STORE_KEY = 'carebloom.narayana.enterprise.v4'
+const DEMO_CHANNEL = 'carebloom-enterprise-sync-v4'
 const MY_TICKET_KEY = 'carebloom.ticketId'
 const LANG_KEY = 'carebloom.lang'
 const VISITOR_PROFILE_KEY = 'carebloom.visitorProfile.v1'
@@ -31,11 +33,13 @@ interface EnterpriseStore {
   doctors: Doctor[]
   queue: Ticket[]
   feedback: Feedback[]
+  appointments: AppointmentRecord[]
 }
 
 function createRealisticSeed(): EnterpriseStore {
   const now = Date.now()
   const min = (m: number) => new Date(now - m * 60000).toISOString()
+  const todayStr = new Date().toISOString().slice(0, 10)
 
   const queue: Ticket[] = [
     {
@@ -46,6 +50,8 @@ function createRealisticSeed(): EnterpriseStore {
       visitReason: 'Post-Op Follow-up',
       bookingRef: 'NH-3910',
       patientLabel: 'S.R.',
+      consultChannel: 'hospital',
+      videoRoomUrl: null,
       age_group: 'senior',
       priority: 'senior',
       room: 'Cardio OPD 201',
@@ -66,6 +72,8 @@ function createRealisticSeed(): EnterpriseStore {
       visitReason: 'Routine Consultation',
       bookingRef: null,
       patientLabel: 'A.K.',
+      consultChannel: 'hospital',
+      videoRoomUrl: null,
       age_group: 'adult',
       priority: 'standard',
       room: 'Women Care 105',
@@ -80,32 +88,14 @@ function createRealisticSeed(): EnterpriseStore {
     },
     {
       id: 203,
-      departmentId: 'imaging',
-      doctorId: 'doc-7',
-      visitMode: 'appointment',
-      visitReason: '2D Echo & X-Ray',
-      bookingRef: 'NH-3945',
-      patientLabel: 'S.R.',
-      age_group: 'senior',
-      priority: 'senior',
-      room: 'Imaging Bay 2',
-      floor: 'Diagnostics · Ground',
-      status: 'completed',
-      vitals: null,
-      assistanceAlert: null,
-      transferredFrom: 'cardiac',
-      created_at: min(70),
-      called_at: min(58),
-      completed_at: min(46),
-    },
-    {
-      id: 204,
       departmentId: 'cardiac',
       doctorId: 'doc-2',
       visitMode: 'appointment',
       visitReason: 'Chest Discomfort Eval',
       bookingRef: 'NH-4012',
       patientLabel: 'R.M.',
+      consultChannel: 'hospital',
+      videoRoomUrl: null,
       age_group: 'adult',
       priority: 'urgent',
       room: 'Cardio OPD 202',
@@ -119,33 +109,15 @@ function createRealisticSeed(): EnterpriseStore {
       completed_at: null,
     },
     {
-      id: 205,
-      departmentId: 'neuro',
-      doctorId: 'doc-3',
-      visitMode: 'appointment',
-      visitReason: 'Migraine & MRI Review',
-      bookingRef: 'NH-4019',
-      patientLabel: 'P.G.',
-      age_group: 'adult',
-      priority: 'appointment',
-      room: 'Neuro 304',
-      floor: 'Tower B · 3rd Floor',
-      status: 'in_service',
-      vitals: { bp: '122/78', pulse: '72', spo2: '99%', temp: '98.2°F', acuity: 'green', recordedAt: min(14) },
-      assistanceAlert: null,
-      transferredFrom: null,
-      created_at: min(25),
-      called_at: min(3),
-      completed_at: null,
-    },
-    {
-      id: 206,
+      id: 204,
       departmentId: 'cardiac',
       doctorId: 'doc-1',
       visitMode: 'walk_in',
       visitReason: 'Annual Heart Check',
       bookingRef: null,
       patientLabel: 'H.B.',
+      consultChannel: 'hospital',
+      videoRoomUrl: null,
       age_group: 'senior',
       priority: 'senior',
       room: null,
@@ -159,13 +131,15 @@ function createRealisticSeed(): EnterpriseStore {
       completed_at: null,
     },
     {
-      id: 207,
+      id: 205,
       departmentId: 'ortho',
       doctorId: 'doc-5',
       visitMode: 'walk_in',
       visitReason: 'Knee Pain',
       bookingRef: null,
       patientLabel: 'D.S.',
+      consultChannel: 'hospital',
+      videoRoomUrl: null,
       age_group: 'senior',
       priority: 'senior',
       room: null,
@@ -178,72 +152,24 @@ function createRealisticSeed(): EnterpriseStore {
       called_at: null,
       completed_at: null,
     },
-    {
-      id: 208,
-      departmentId: 'gynae',
-      doctorId: 'doc-6',
-      visitMode: 'walk_in',
-      visitReason: 'Follow-up Check',
-      bookingRef: null,
-      patientLabel: 'Z.K.',
-      age_group: 'adult',
-      priority: 'standard',
-      room: null,
-      floor: 'Atrium · 1st Floor',
-      status: 'waiting',
-      vitals: { bp: '116/74', pulse: '78', spo2: '99%', temp: '98.4°F', acuity: 'green', recordedAt: min(6) },
-      assistanceAlert: null,
-      transferredFrom: null,
-      created_at: min(11),
-      called_at: null,
-      completed_at: null,
-    },
-    {
-      id: 209,
-      departmentId: 'lab',
-      doctorId: 'doc-8',
-      visitMode: 'walk_in',
-      visitReason: 'Lipid & HbA1c Panel',
-      bookingRef: null,
-      patientLabel: 'N.T.',
-      age_group: 'youth',
-      priority: 'standard',
-      room: null,
-      floor: 'Diagnostics · Ground',
-      status: 'waiting',
-      vitals: null,
-      assistanceAlert: null,
-      transferredFrom: 'cardiac',
-      created_at: min(8),
-      called_at: null,
-      completed_at: null,
-    },
-    {
-      id: 210,
-      departmentId: 'pharmacy',
-      doctorId: 'doc-9',
-      visitMode: 'walk_in',
-      visitReason: 'Prescription Pickup',
-      bookingRef: null,
-      patientLabel: 'A.K.',
-      age_group: 'adult',
-      priority: 'standard',
-      room: null,
-      floor: 'Main Atrium',
-      status: 'waiting',
-      vitals: null,
-      assistanceAlert: null,
-      transferredFrom: 'gynae',
-      created_at: min(4),
-      called_at: null,
-      completed_at: null,
-    },
   ]
 
   const feedback: Feedback[] = [
     { ticketId: 201, rating: 5, tag: 'Priority Senior Care', createdAt: min(72) },
-    { ticketId: 202, rating: 5, tag: 'Kids Loved Activities', createdAt: min(61) },
-    { ticketId: 203, rating: 5, tag: 'Smooth Lab Transfer', createdAt: min(44) },
+    { ticketId: 202, rating: 5, tag: 'Calm Waiting', createdAt: min(61) },
+  ]
+
+  const appointments: AppointmentRecord[] = [
+    {
+      id: 1,
+      bookingCode: 'NH-4021',
+      departmentId: 'cardiac',
+      doctorId: 'doc-2',
+      slotDate: todayStr,
+      slotTime: '10:30 AM',
+      consultChannel: 'hospital',
+      status: 'booked',
+    },
   ]
 
   return {
@@ -252,6 +178,7 @@ function createRealisticSeed(): EnterpriseStore {
     doctors: DEFAULT_DOCTORS,
     queue,
     feedback,
+    appointments,
   }
 }
 
@@ -282,7 +209,7 @@ function writeStore(next: EnterpriseStore) {
   } catch {
     /* ignore */
   }
-  window.dispatchEvent(new CustomEvent('carebloom-enterprise-sync-v2'))
+  window.dispatchEvent(new CustomEvent('carebloom-enterprise-sync-v4'))
 }
 
 export const ticketLabel = (id: number, deptId: string, departments: Department[] = DEFAULT_DEPARTMENTS) => {
@@ -307,11 +234,19 @@ export function sortWaitingQueue(rows: Ticket[]): Ticket[] {
   })
 }
 
+export function startOfToday() {
+  const d = new Date()
+  d.setHours(0, 0, 0, 0)
+  return d
+}
+
+/** Rolling average visit duration (1–90m, excluding forgotten outliers) for today's or recent visits. */
 export function avgServiceMinutes(rows: Ticket[], deptId: string, departments: Department[]): number {
   const completed = rows
     .filter((t) => t.departmentId === deptId && t.status === 'completed' && t.called_at && t.completed_at)
     .slice(-20)
-    .map((t) => Math.max(1, minutesBetween(t.called_at!, t.completed_at!)))
+    .map((t) => minutesBetween(t.called_at!, t.completed_at!))
+    .filter((m) => m >= 1 && m <= 90)
 
   if (completed.length >= 2) {
     return Math.round(completed.reduce((a, b) => a + b, 0) / completed.length)
@@ -320,46 +255,48 @@ export function avgServiceMinutes(rows: Ticket[], deptId: string, departments: D
 }
 
 export function estimateWait(rows: Ticket[], ticket: Ticket, departments: Department[]) {
+  const today = startOfToday().getTime()
+  const todayRows = rows.filter((r) => new Date(r.created_at).getTime() >= today)
   const waitingInDept = sortWaitingQueue(
-    rows.filter((t) => (t.status === 'waiting' || t.status === 'triage') && t.departmentId === ticket.departmentId),
+    todayRows.filter((t) => (t.status === 'waiting' || t.status === 'triage') && t.departmentId === ticket.departmentId),
   )
   const idx = waitingInDept.findIndex((t) => t.id === ticket.id)
   const ahead = idx >= 0 ? idx : 0
-  const inServiceCount = rows.filter((t) => t.status === 'in_service' && t.departmentId === ticket.departmentId).length
+  const inServiceCount = todayRows.filter(
+    (t) => t.status === 'in_service' && t.departmentId === ticket.departmentId,
+  ).length
   const perVisit = avgServiceMinutes(rows, ticket.departmentId, departments)
   const minutes = ahead * perVisit + (inServiceCount > 0 ? Math.ceil(perVisit * 0.6) : 0)
   return { ahead, minutes, perVisit }
 }
 
-export function startOfToday() {
-  const d = new Date()
-  d.setHours(0, 0, 0, 0)
-  return d
-}
-
 export function queueStats(rows: Ticket[], departments: Department[]) {
   const today = startOfToday().getTime()
-  const waiting = rows.filter((t) => t.status === 'waiting' || t.status === 'triage').length
-  const triageCount = rows.filter((t) => t.status === 'triage').length
-  const inService = rows.filter((t) => t.status === 'in_service').length
-  const onHold = rows.filter((t) => t.status === 'hold').length
-  const assistanceCount = rows.filter((t) => Boolean(t.assistanceAlert) && t.status !== 'completed' && t.status !== 'cancelled').length
-  const completedToday = rows.filter(
+  const todayRows = rows.filter((t) => new Date(t.created_at).getTime() >= today)
+  const waiting = todayRows.filter((t) => t.status === 'waiting' || t.status === 'triage').length
+  const triageCount = todayRows.filter((t) => t.status === 'triage').length
+  const inService = todayRows.filter((t) => t.status === 'in_service').length
+  const onHold = todayRows.filter((t) => t.status === 'hold').length
+  const assistanceCount = todayRows.filter(
+    (t) => Boolean(t.assistanceAlert) && t.status !== 'completed' && t.status !== 'cancelled',
+  ).length
+  const completedToday = todayRows.filter(
     (t) => t.status === 'completed' && t.completed_at && new Date(t.completed_at).getTime() >= today,
   ).length
 
-  const waits = rows
-    .filter((t) => t.called_at && new Date(t.created_at).getTime() >= today)
+  const waits = todayRows
+    .filter((t) => t.called_at)
     .map((t) => minutesBetween(t.created_at, t.called_at!))
+    .filter((m) => m <= 240)
   const avgWait = waits.length ? Math.round(waits.reduce((a, b) => a + b, 0) / waits.length) : null
 
-  const slaBreaches = rows.filter((t) => {
+  const slaBreaches = todayRows.filter((t) => {
     if (t.status !== 'waiting' && t.status !== 'triage') return false
     const deptSla = departments.find((d) => d.id === t.departmentId)?.slaMinutes ?? 20
     return minutesBetween(t.created_at) > deptSla
   }).length
 
-  const completedWithWait = rows.filter((t) => t.status === 'completed' && t.called_at)
+  const completedWithWait = todayRows.filter((t) => t.status === 'completed' && t.called_at)
   const withinSla = completedWithWait.filter((t) => {
     const deptSla = departments.find((d) => d.id === t.departmentId)?.slaMinutes ?? 20
     return minutesBetween(t.created_at, t.called_at!) <= deptSla
@@ -387,40 +324,128 @@ export function useHospitalStore() {
       return
     }
 
-    const { data, error } = await supabase
-      .from('queue')
-      .select('id,user_id,department_id,doctor_id,visit_mode,visit_reason,booking_ref,patient_label,age_group,priority,room,floor,status,vitals,assistance_alert,transferred_from,created_at,called_at,completed_at')
-      .order('id', { ascending: false })
-      .limit(500)
+    const todayIso = startOfToday().toISOString()
 
-    if (error) {
-      setError(error.message)
-    } else {
-      setError(null)
-      const local = readStore()
-      const mapped: Ticket[] = (data ?? []).reverse().map((r: Record<string, unknown>) => ({
-        id: Number(r.id),
+    const [settingsRes, deptRes, docRes, queueRes, clinicalRes, feedbackRes, apptRes] = await Promise.all([
+      supabase.from('hospital_settings').select('*').eq('id', 'default').maybeSingle(),
+      supabase.from('departments').select('*').order('name'),
+      supabase.from('doctors').select('*').order('id'),
+      supabase
+        .from('queue')
+        .select('id,user_id,department_id,doctor_id,visit_mode,age_group,priority,room,floor,status,assistance_alert,transferred_from,created_at,called_at,completed_at')
+        .gte('created_at', todayIso)
+        .order('id', { ascending: false })
+        .limit(500),
+      supabase
+        .from('queue_clinical')
+        .select('ticket_id,user_id,patient_label,visit_reason,booking_ref,consult_channel,video_room_url,vitals'),
+      supabase.from('feedback').select('ticket_id,rating,tag,created_at').order('created_at', { ascending: false }).limit(50),
+      supabase.from('appointments').select('id,booking_code,department_id,doctor_id,slot_date,slot_time,consult_channel,status').gte('slot_date', todayIso.slice(0, 10)),
+    ])
+
+    if (queueRes.error) {
+      setError(queueRes.error.message)
+      setLoading(false)
+      return
+    }
+
+    setError(null)
+
+    const hospital: HospitalConfig = settingsRes.data
+      ? {
+          name: String(settingsRes.data.name ?? DEFAULT_HOSPITAL.name),
+          branch: String(settingsRes.data.branch ?? DEFAULT_HOSPITAL.branch),
+          helpline: String(settingsRes.data.helpline ?? DEFAULT_HOSPITAL.helpline),
+          tagline: DEFAULT_HOSPITAL.tagline,
+          tickerMessage: String(settingsRes.data.ticker_message ?? DEFAULT_HOSPITAL.tickerMessage),
+          slaWarningMinutes: Number(settingsRes.data.sla_warning_minutes ?? 20),
+          allowZeroPiiMode: true,
+        }
+      : DEFAULT_HOSPITAL
+
+    const departments: Department[] =
+      deptRes.data && deptRes.data.length > 0
+        ? deptRes.data.map((d: Record<string, unknown>) => ({
+            id: String(d.id),
+            name: String(d.name),
+            nameHi: String(d.name_hi ?? d.name),
+            prefix: String(d.prefix ?? 'A'),
+            floor: String(d.floor ?? 'Main Wing'),
+            defaultRoom: String(d.default_room ?? 'OPD 101'),
+            defaultMinutes: Number(d.default_minutes ?? 8),
+            slaMinutes: Number(d.sla_minutes ?? 20),
+            prepTip: String(d.prep_tip ?? 'Keep prior prescriptions ready.'),
+            prepTipHi: String(d.prep_tip_hi ?? 'अपना पुराना पर्चा तैयार रखें।'),
+            active: Boolean(d.active ?? true),
+            color: String(d.color ?? 'bg-brand-50 text-brand-700 ring-brand-200'),
+          }))
+        : DEFAULT_DEPARTMENTS
+
+    const doctors: Doctor[] =
+      docRes.data && docRes.data.length > 0
+        ? docRes.data.map((doc: Record<string, unknown>) => ({
+            id: String(doc.id),
+            name: String(doc.name),
+            qualification: String(doc.qualification ?? 'MD Specialist'),
+            departmentId: String(doc.department_id),
+            room: String(doc.room),
+            floor: String(doc.floor ?? 'Main Wing'),
+            status: (doc.status as Doctor['status']) ?? 'available',
+          }))
+        : DEFAULT_DOCTORS
+
+    const clinicalByTicket = new Map<number, Record<string, unknown>>()
+    for (const c of clinicalRes.data ?? []) {
+      clinicalByTicket.set(Number(c.ticket_id), c as Record<string, unknown>)
+    }
+
+    const queue: Ticket[] = (queueRes.data ?? []).reverse().map((r: Record<string, unknown>) => {
+      const id = Number(r.id)
+      const c = clinicalByTicket.get(id)
+      return {
+        id,
         userId: (r.user_id as string | null) ?? null,
         departmentId: String(r.department_id ?? 'cardiac'),
         doctorId: (r.doctor_id as string | null) ?? null,
         visitMode: (r.visit_mode as VisitMode) ?? 'walk_in',
-        visitReason: String(r.visit_reason ?? 'Outpatient Consultation'),
-        bookingRef: (r.booking_ref as string | null) ?? null,
-        patientLabel: (r.patient_label as string | null) ?? null,
+        visitReason: String(c?.visit_reason ?? 'Outpatient Visit'),
+        bookingRef: (c?.booking_ref as string | null) ?? null,
+        patientLabel: (c?.patient_label as string | null) ?? null,
+        consultChannel: ((c?.consult_channel as ConsultChannel) ?? 'hospital'),
+        videoRoomUrl: (c?.video_room_url as string | null) ?? null,
         age_group: (r.age_group as AgeGroup) ?? 'adult',
         priority: (r.priority as Priority) ?? 'standard',
         room: (r.room as string | null) ?? null,
-        floor: (r.floor as string | null) ?? local.departments.find((d) => d.id === String(r.department_id))?.floor ?? null,
+        floor: (r.floor as string | null) ?? departments.find((d) => d.id === String(r.department_id))?.floor ?? null,
         status: (r.status as Status) ?? 'waiting',
-        vitals: (r.vitals as VitalsRecord | null) ?? null,
+        vitals: (c?.vitals as VitalsRecord | null) ?? null,
         assistanceAlert: (r.assistance_alert as AssistanceType | null) ?? null,
         transferredFrom: (r.transferred_from as string | null) ?? null,
         created_at: String(r.created_at),
         called_at: (r.called_at as string | null) ?? null,
         completed_at: (r.completed_at as string | null) ?? null,
-      }))
-      setStore({ ...local, queue: mapped })
-    }
+      }
+    })
+
+    const feedback: Feedback[] = (feedbackRes.data ?? []).map((f: Record<string, unknown>) => ({
+      ticketId: Number(f.ticket_id),
+      rating: Number(f.rating),
+      tag: String(f.tag ?? ''),
+      createdAt: String(f.created_at),
+    }))
+
+    const appointments: AppointmentRecord[] = (apptRes.data ?? []).map((a: Record<string, unknown>) => ({
+      id: Number(a.id),
+      bookingCode: String(a.booking_code),
+      departmentId: String(a.department_id),
+      doctorId: (a.doctor_id as string | null) ?? null,
+      slotDate: String(a.slot_date),
+      slotTime: String(a.slot_time),
+      consultChannel: (a.consult_channel as ConsultChannel) ?? 'hospital',
+      status: (a.status as AppointmentRecord['status']) ?? 'booked',
+    }))
+
+    setStore({ hospital, departments, doctors, queue, feedback, appointments })
     setLoading(false)
   }, [])
 
@@ -430,7 +455,7 @@ export function useHospitalStore() {
     if (!supabase) {
       const onSync = () => load()
       window.addEventListener('storage', onSync)
-      window.addEventListener('carebloom-enterprise-sync-v2', onSync)
+      window.addEventListener('carebloom-enterprise-sync-v4', onSync)
       let ch: BroadcastChannel | null = null
       try {
         ch = new BroadcastChannel(DEMO_CHANNEL)
@@ -440,17 +465,24 @@ export function useHospitalStore() {
       }
       return () => {
         window.removeEventListener('storage', onSync)
-        window.removeEventListener('carebloom-enterprise-sync-v2', onSync)
+        window.removeEventListener('carebloom-enterprise-sync-v4', onSync)
         ch?.close()
       }
     }
 
+    const triggerReload = () => {
+      clearTimeout(timer.current)
+      timer.current = setTimeout(load, 120)
+    }
+
     const channel = supabase
-      .channel(`carebloom-queue-${Math.random().toString(36).slice(2)}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'queue' }, () => {
-        clearTimeout(timer.current)
-        timer.current = setTimeout(load, 100)
-      })
+      .channel(`carebloom-realtime-${Math.random().toString(36).slice(2)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'queue' }, triggerReload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'queue_clinical' }, triggerReload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'departments' }, triggerReload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'doctors' }, triggerReload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'hospital_settings' }, triggerReload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments' }, triggerReload)
       .subscribe((s) => {
         if (s === 'SUBSCRIBED') {
           setConnection('live')
@@ -474,6 +506,7 @@ export function useHospitalStore() {
     doctors: store.doctors,
     rows: store.queue,
     feedback: store.feedback,
+    appointments: store.appointments,
     loading,
     error,
     connection,
@@ -490,9 +523,12 @@ export async function createCheckIn(input: {
   patientLabel?: string | null
   age_group: AgeGroup
   priority: Priority
+  consultChannel?: ConsultChannel
   transferredFrom?: string | null
   skipTriage?: boolean
 }): Promise<{ ticket?: Ticket; error?: string }> {
+  const channel = input.consultChannel ?? 'hospital'
+
   if (!supabase) {
     const s = readStore()
     const nextId = s.queue.length ? Math.max(...s.queue.map((r) => r.id)) + 1 : 201
@@ -500,8 +536,7 @@ export async function createCheckIn(input: {
     const needsTriage = !input.skipTriage && !['imaging', 'lab', 'pharmacy'].includes(input.departmentId)
     let demoUserId: string | null = null
     try {
-      const authRaw = localStorage.getItem('carebloom.demoAuth.v1')
-      if (authRaw) demoUserId = 'demo-user'
+      if (localStorage.getItem('carebloom.demoAuth.v1')) demoUserId = 'demo-user'
     } catch {
       /* ignore */
     }
@@ -514,6 +549,8 @@ export async function createCheckIn(input: {
       visitReason: input.visitReason?.trim() || 'Outpatient Consultation',
       bookingRef: input.bookingRef?.trim() || null,
       patientLabel: input.patientLabel?.trim() || null,
+      consultChannel: channel,
+      videoRoomUrl: channel === 'video' ? `https://meet.jit.si/CareBloom-OPD-${nextId}-demo` : null,
       age_group: input.age_group,
       priority: input.priority,
       room: null,
@@ -530,52 +567,95 @@ export async function createCheckIn(input: {
     return { ticket }
   }
 
-  const { data: sessionData } = await supabase.auth.getSession()
-  const authUid = sessionData.session?.user?.id ?? null
-  const needsTriage = !input.skipTriage && !['imaging', 'lab', 'pharmacy'].includes(input.departmentId)
-
-  const { data, error } = await supabase
-    .from('queue')
-    .insert({
-      user_id: authUid,
-      department_id: input.departmentId,
-      doctor_id: input.doctorId ?? null,
-      visit_mode: input.visitMode,
-      visit_reason: input.visitReason?.trim() || 'Outpatient Consultation',
-      booking_ref: input.bookingRef?.trim() || null,
-      patient_label: input.patientLabel?.trim() || null,
-      age_group: input.age_group,
-      priority: input.priority,
-      status: needsTriage ? 'triage' : 'waiting',
-      transferred_from: input.transferredFrom ?? null,
-    })
-    .select('id,user_id,department_id,doctor_id,visit_mode,visit_reason,booking_ref,patient_label,age_group,priority,room,floor,status,vitals,assistance_alert,transferred_from,created_at,called_at,completed_at')
-    .single()
+  const { data, error } = await supabase.rpc('check_in_patient', {
+    p_department_id: input.departmentId,
+    p_doctor_id: input.doctorId ?? null,
+    p_visit_mode: input.visitMode,
+    p_visit_reason: input.visitReason?.trim() || 'New Consultation',
+    p_booking_ref: input.bookingRef?.trim() || null,
+    p_patient_label: input.patientLabel?.trim() || null,
+    p_age_group: input.age_group,
+    p_priority: input.priority,
+    p_consult_channel: channel,
+    p_skip_triage: Boolean(input.skipTriage),
+    p_transferred_from: input.transferredFrom ?? null,
+  })
 
   if (error || !data) return { error: error?.message ?? 'Check-in failed' }
+  const r = (Array.isArray(data) ? data[0] : data) as Record<string, unknown>
   return {
     ticket: {
-      id: Number(data.id),
-      userId: (data.user_id as string | null) ?? null,
-      departmentId: String(data.department_id),
-      doctorId: data.doctor_id,
-      visitMode: data.visit_mode,
-      visitReason: String(data.visit_reason ?? input.visitReason ?? 'Outpatient Consultation'),
-      bookingRef: data.booking_ref,
-      patientLabel: data.patient_label,
-      age_group: data.age_group,
-      priority: data.priority,
-      room: data.room,
-      floor: data.floor,
-      status: data.status,
-      vitals: data.vitals,
-      assistanceAlert: data.assistance_alert,
-      transferredFrom: data.transferred_from,
-      created_at: data.created_at,
-      called_at: data.called_at,
-      completed_at: data.completed_at,
+      id: Number(r.id),
+      userId: (r.user_id as string | null) ?? null,
+      departmentId: String(r.department_id),
+      doctorId: (r.doctor_id as string | null) ?? null,
+      visitMode: (r.visit_mode as VisitMode) ?? input.visitMode,
+      visitReason: input.visitReason?.trim() || 'New Consultation',
+      bookingRef: input.bookingRef?.trim() || null,
+      patientLabel: input.patientLabel?.trim() || null,
+      consultChannel: channel,
+      videoRoomUrl: null,
+      age_group: (r.age_group as AgeGroup) ?? input.age_group,
+      priority: (r.priority as Priority) ?? input.priority,
+      room: (r.room as string | null) ?? null,
+      floor: (r.floor as string | null) ?? null,
+      status: (r.status as Status) ?? 'triage',
+      vitals: null,
+      assistanceAlert: null,
+      transferredFrom: (r.transferred_from as string | null) ?? null,
+      created_at: String(r.created_at),
+      called_at: null,
+      completed_at: null,
     },
   }
+}
+
+export async function bookAppointmentSlot(input: {
+  departmentId: string
+  doctorId: string | null
+  slotDate: string
+  slotTime: string
+  consultChannel: ConsultChannel
+}): Promise<{ bookingCode?: string; error?: string }> {
+  const code = `CB-${Math.floor(1000 + Math.random() * 9000)}`
+
+  if (!supabase) {
+    const s = readStore()
+    const conflict = s.appointments.some(
+      (a) => a.doctorId === input.doctorId && a.slotDate === input.slotDate && a.slotTime === input.slotTime && a.status !== 'cancelled',
+    )
+    if (conflict) return { error: 'That time slot is already booked. Please choose another slot.' }
+    const next: AppointmentRecord = {
+      id: Date.now(),
+      bookingCode: code,
+      departmentId: input.departmentId,
+      doctorId: input.doctorId,
+      slotDate: input.slotDate,
+      slotTime: input.slotTime,
+      consultChannel: input.consultChannel,
+      status: 'booked',
+    }
+    writeStore({ ...s, appointments: [...s.appointments, next] })
+    return { bookingCode: code }
+  }
+
+  const { data: sessionData } = await supabase.auth.getSession()
+  const { error } = await supabase.from('appointments').insert({
+    booking_code: code,
+    user_id: sessionData.session?.user?.id ?? null,
+    department_id: input.departmentId,
+    doctor_id: input.doctorId,
+    slot_date: input.slotDate,
+    slot_time: input.slotTime,
+    consult_channel: input.consultChannel,
+  })
+  if (error) {
+    if (error.message.toLowerCase().includes('unique')) {
+      return { error: 'That doctor slot was just booked. Please select another time.' }
+    }
+    return { error: error.message }
+  }
+  return { bookingCode: code }
 }
 
 export async function callNextPatient(input: {
@@ -586,7 +666,6 @@ export async function callNextPatient(input: {
   const deptFilter = input.departmentId === 'all' ? null : input.departmentId
   if (!supabase) {
     const s = readStore()
-    // Prioritize patients ready in 'waiting', or fall back to 'triage' if needed
     const waitingPool = s.queue.filter(
       (t) =>
         (t.status === 'waiting' || t.status === 'triage') &&
@@ -616,7 +695,7 @@ export async function callNextPatient(input: {
   const { data, error } = await supabase.rpc('call_next', {
     p_department: deptFilter,
     p_doctor_id: input.doctorId ?? null,
-    p_room: input.room?.trim() || 'OPD 201',
+    p_room: input.room?.trim() || 'Cardio OPD 201',
   })
   if (error) return { error: error.message }
   const r = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null
@@ -624,16 +703,19 @@ export async function callNextPatient(input: {
   return {
     ticket: {
       id: Number(r.id),
+      userId: (r.user_id as string | null) ?? null,
       departmentId: String(r.department_id),
       doctorId: (r.doctor_id as string | null) ?? null,
       visitMode: (r.visit_mode as VisitMode) ?? 'walk_in',
-      visitReason: 'Outpatient Consultation',
-      bookingRef: (r.booking_ref as string | null) ?? null,
-      patientLabel: (r.patient_label as string | null) ?? null,
+      visitReason: 'Outpatient Visit',
+      bookingRef: null,
+      patientLabel: null,
+      consultChannel: 'hospital',
+      videoRoomUrl: null,
       age_group: (r.age_group as AgeGroup) ?? 'adult',
       priority: (r.priority as Priority) ?? 'standard',
       room: (r.room as string | null) ?? null,
-      floor: null,
+      floor: (r.floor as string | null) ?? null,
       status: (r.status as Status) ?? 'in_service',
       vitals: null,
       assistanceAlert: null,
@@ -648,7 +730,7 @@ export async function callNextPatient(input: {
 export async function updateTicketStatus(
   id: number,
   status: Status,
-  extra?: Partial<Pick<Ticket, 'room' | 'priority' | 'doctorId' | 'vitals' | 'assistanceAlert'>>,
+  extra?: Partial<Pick<Ticket, 'room' | 'priority' | 'doctorId' | 'assistanceAlert'>>,
 ): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) {
     const s = readStore()
@@ -671,6 +753,7 @@ export async function updateTicketStatus(
   if (extra?.room !== undefined) patch.room = extra.room
   if (extra?.priority !== undefined) patch.priority = extra.priority
   if (extra?.doctorId !== undefined) patch.doctor_id = extra.doctorId
+  if (extra?.assistanceAlert !== undefined) patch.assistance_alert = extra.assistanceAlert
   if (status === 'completed') patch.completed_at = new Date().toISOString()
   if (status === 'in_service') patch.called_at = new Date().toISOString()
 
@@ -679,7 +762,10 @@ export async function updateTicketStatus(
   return { ok: true }
 }
 
-export async function saveVitalsAndClearTriage(id: number, vitals: VitalsRecord) {
+export async function saveVitalsAndClearTriage(
+  id: number,
+  vitals: VitalsRecord,
+): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) {
     const s = readStore()
     const priorityOverride: Priority | undefined = vitals.acuity === 'red' ? 'urgent' : undefined
@@ -687,36 +773,53 @@ export async function saveVitalsAndClearTriage(id: number, vitals: VitalsRecord)
       ...s,
       queue: s.queue.map((r) =>
         r.id === id
-          ? {
-              ...r,
-              vitals,
-              status: 'waiting',
-              priority: priorityOverride ?? r.priority,
-            }
+          ? { ...r, vitals, status: 'waiting', priority: priorityOverride ?? r.priority }
           : r,
       ),
     })
-    return
+    return { ok: true }
   }
-  const patch: Record<string, unknown> = { vitals, status: 'waiting' }
+
+  const { error: clinErr } = await supabase
+    .from('queue_clinical')
+    .upsert({ ticket_id: id, vitals, updated_at: new Date().toISOString() })
+  if (clinErr) return { ok: false, error: clinErr.message }
+
+  const patch: Record<string, unknown> = { status: 'waiting' }
   if (vitals.acuity === 'red') patch.priority = 'urgent'
-  await supabase.from('queue').update(patch).eq('id', id)
+  const { error: qErr } = await supabase.from('queue').update(patch).eq('id', id)
+  if (qErr) return { ok: false, error: qErr.message }
+  return { ok: true }
 }
 
-export async function requestAssistance(id: number, type: AssistanceType | null) {
+export async function requestAssistance(
+  id: number,
+  type: AssistanceType | null,
+): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) {
     const s = readStore()
     writeStore({
       ...s,
       queue: s.queue.map((r) => (r.id === id ? { ...r, assistanceAlert: type } : r)),
     })
-    return
+    return { ok: true }
   }
-  await supabase.from('queue').update({ assistance_alert: type }).eq('id', id)
+  const { data, error } = await supabase.rpc('request_assistance', {
+    p_ticket_id: id,
+    p_type: type,
+  })
+  if (error || data === false) {
+    return { ok: false, error: error?.message ?? 'Assistance request could not be sent.' }
+  }
+  return { ok: true }
 }
 
-export async function transferTicket(ticket: Ticket, targetDepartmentId: string): Promise<{ newTicket?: Ticket; error?: string }> {
-  await updateTicketStatus(ticket.id, 'completed')
+export async function transferTicket(
+  ticket: Ticket,
+  targetDepartmentId: string,
+): Promise<{ newTicket?: Ticket; error?: string }> {
+  const res = await updateTicketStatus(ticket.id, 'completed')
+  if (!res.ok) return { error: res.error }
   return createCheckIn({
     departmentId: targetDepartmentId,
     visitMode: ticket.visitMode,
@@ -725,12 +828,17 @@ export async function transferTicket(ticket: Ticket, targetDepartmentId: string)
     patientLabel: ticket.patientLabel,
     age_group: ticket.age_group,
     priority: ticket.priority === 'urgent' ? 'urgent' : ticket.priority === 'senior' ? 'senior' : 'standard',
+    consultChannel: ticket.consultChannel,
     transferredFrom: ticket.departmentId,
     skipTriage: true,
   })
 }
 
-export async function submitFeedback(ticketId: number, rating: number, tag: string) {
+export async function submitFeedback(
+  ticketId: number,
+  rating: number,
+  tag: string,
+): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) {
     const s = readStore()
     const filtered = s.feedback.filter((f) => f.ticketId !== ticketId)
@@ -738,40 +846,116 @@ export async function submitFeedback(ticketId: number, rating: number, tag: stri
       ...s,
       feedback: [...filtered, { ticketId, rating, tag, createdAt: new Date().toISOString() }],
     })
-    return
+    return { ok: true }
   }
-  await supabase.from('feedback').upsert({ ticket_id: ticketId, rating, tag })
-}
-
-export function saveHospitalConfig(config: HospitalConfig) {
-  const s = readStore()
-  writeStore({ ...s, hospital: config })
-}
-
-export function saveDoctorStatus(doctorId: string, status: Doctor['status']) {
-  const s = readStore()
-  writeStore({
-    ...s,
-    doctors: s.doctors.map((d) => (d.id === doctorId ? { ...d, status } : d)),
+  const { data: sessionData } = await supabase.auth.getSession()
+  const { error } = await supabase.from('feedback').upsert({
+    ticket_id: ticketId,
+    user_id: sessionData.session?.user?.id ?? null,
+    rating,
+    tag,
   })
+  return error ? { ok: false, error: error.message } : { ok: true }
 }
 
-export function addDepartment(dept: Department) {
-  const s = readStore()
-  writeStore({ ...s, departments: [...s.departments, dept] })
-}
-
-export function toggleDepartmentActive(deptId: string) {
-  const s = readStore()
-  writeStore({
-    ...s,
-    departments: s.departments.map((d) => (d.id === deptId ? { ...d, active: !d.active } : d)),
+export async function saveHospitalConfig(config: HospitalConfig): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) {
+    const s = readStore()
+    writeStore({ ...s, hospital: config })
+    return { ok: true }
+  }
+  const { error } = await supabase.from('hospital_settings').upsert({
+    id: 'default',
+    name: config.name,
+    branch: config.branch,
+    helpline: config.helpline,
+    ticker_message: config.tickerMessage,
+    sla_warning_minutes: config.slaWarningMinutes,
+    updated_at: new Date().toISOString(),
   })
+  return error ? { ok: false, error: error.message } : { ok: true }
 }
 
-export function addDoctor(doc: Doctor) {
-  const s = readStore()
-  writeStore({ ...s, doctors: [...s.doctors, doc] })
+export async function saveDoctorStatus(doctorId: string, status: Doctor['status']): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) {
+    const s = readStore()
+    writeStore({
+      ...s,
+      doctors: s.doctors.map((d) => (d.id === doctorId ? { ...d, status } : d)),
+    })
+    return { ok: true }
+  }
+  const { error } = await supabase.from('doctors').update({ status }).eq('id', doctorId)
+  return error ? { ok: false, error: error.message } : { ok: true }
+}
+
+export async function addDepartment(dept: Department): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) {
+    const s = readStore()
+    writeStore({ ...s, departments: [...s.departments, dept] })
+    return { ok: true }
+  }
+  const { error } = await supabase.from('departments').insert({
+    id: dept.id,
+    name: dept.name,
+    name_hi: dept.nameHi,
+    prefix: dept.prefix,
+    floor: dept.floor,
+    default_room: dept.defaultRoom,
+    default_minutes: dept.defaultMinutes,
+    sla_minutes: dept.slaMinutes,
+    prep_tip: dept.prepTip,
+    prep_tip_hi: dept.prepTipHi,
+    active: dept.active,
+    color: dept.color,
+  })
+  return error ? { ok: false, error: error.message } : { ok: true }
+}
+
+export async function toggleDepartmentActive(deptId: string, currentActive: boolean): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) {
+    const s = readStore()
+    writeStore({
+      ...s,
+      departments: s.departments.map((d) => (d.id === deptId ? { ...d, active: !d.active } : d)),
+    })
+    return { ok: true }
+  }
+  const { error } = await supabase.from('departments').update({ active: !currentActive }).eq('id', deptId)
+  return error ? { ok: false, error: error.message } : { ok: true }
+}
+
+export async function addDoctor(doc: Doctor): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) {
+    const s = readStore()
+    writeStore({ ...s, doctors: [...s.doctors, doc] })
+    return { ok: true }
+  }
+  const { error } = await supabase.from('doctors').insert({
+    id: doc.id,
+    name: doc.name,
+    qualification: doc.qualification,
+    department_id: doc.departmentId,
+    room: doc.room,
+    floor: doc.floor,
+    status: doc.status,
+  })
+  return error ? { ok: false, error: error.message } : { ok: true }
+}
+
+export async function syncUserProfile(profile: VisitorProfile) {
+  if (!supabase) return
+  const { data } = await supabase.auth.getSession()
+  const uid = data.session?.user?.id
+  if (!uid) return
+  await supabase.from('profiles').upsert({
+    id: uid,
+    full_name: profile.name,
+    age: profile.age,
+    gender: profile.gender,
+    phone: profile.phone || null,
+    preferred_campus: profile.campus,
+  })
 }
 
 export async function seedWalkInBurst() {
@@ -854,6 +1038,7 @@ export const saveVisitorProfile = (profile: VisitorProfile) => {
   } catch {
     /* ignore */
   }
+  syncUserProfile(profile)
 }
 
 export const clearVisitorProfile = () => {

@@ -566,14 +566,14 @@ export default function Landing() {
         </div>
       </header>
 
-      {/* SECTION 2: Hospital Scale & Trust Stats Bar */}
+      {/* SECTION 2: Honest Live Clinical Stats Bar */}
       <section className="border-b border-navy-100 bg-navy-50 py-8">
         <div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 px-5 text-center sm:grid-cols-4">
           {[
-            { num: '21+', label: 'Multispecialty Hospitals & Clinics' },
-            { num: '30+', label: 'Super-Specialty Departments' },
-            { num: '1,800+', label: 'Senior Specialists & Surgeons' },
-            { num: '100%', label: 'Live Digital OPD Transparency' },
+            { num: `${departments.filter((d) => d.active).length}`, label: 'Active Medical Departments' },
+            { num: `${doctors.length}`, label: 'Specialists & Diagnostic Units' },
+            { num: `${rows.filter((r) => r.status === 'waiting' || r.status === 'triage').length}`, label: 'Patients Currently in Live Queue' },
+            { num: '100%', label: 'Zero-PII Realtime OPD Transparency' },
           ].map((item) => (
             <div key={item.label}>
               <p className="text-3xl font-extrabold text-brand-600">{item.num}</p>

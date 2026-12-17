@@ -25,32 +25,43 @@ function checkWinner(board: Cell[]): { winner: 'X' | 'O' | 'draw' | null; line: 
   return { winner: null, line: [] }
 }
 
+function minimax(board: Cell[], isMax: boolean, depth: number): number {
+  const { winner } = checkWinner(board)
+  if (winner === 'O') return 10 - depth
+  if (winner === 'X') return depth - 10
+  if (winner === 'draw') return 0
+
+  let best = isMax ? -Infinity : Infinity
+  for (let i = 0; i < 9; i++) {
+    if (board[i] !== null) continue
+    board[i] = isMax ? 'O' : 'X'
+    const score = minimax(board, !isMax, depth + 1)
+    board[i] = null
+    best = isMax ? Math.max(best, score) : Math.min(best, score)
+  }
+  return best
+}
+
 function pickComputerMove(board: Cell[], mode: 'smart' | 'casual'): number {
   const empty = board.map((v, i) => (v === null ? i : -1)).filter((i) => i !== -1)
   if (!empty.length) return -1
 
-  if (mode === 'casual' && Math.random() < 0.45) {
+  if (mode === 'casual' && Math.random() < 0.55) {
     return empty[Math.floor(Math.random() * empty.length)]
   }
 
-  // 1. Take immediate winning move for 'O'
+  let bestScore = -Infinity
+  let bestMove = empty[0]
   for (const idx of empty) {
     const copy = [...board]
     copy[idx] = 'O'
-    if (checkWinner(copy).winner === 'O') return idx
+    const score = minimax(copy, false, 0)
+    if (score > bestScore) {
+      bestScore = score
+      bestMove = idx
+    }
   }
-  // 2. Block 'X' from winning
-  for (const idx of empty) {
-    const copy = [...board]
-    copy[idx] = 'X'
-    if (checkWinner(copy).winner === 'X') return idx
-  }
-  // 3. Take center if open
-  if (board[4] === null) return 4
-  // 4. Take a corner
-  const corners = [0, 2, 6, 8].filter((i) => board[i] === null)
-  if (corners.length) return corners[Math.floor(Math.random() * corners.length)]
-  return empty[Math.floor(Math.random() * empty.length)]
+  return bestMove
 }
 
 export function TicTacToe({ large = false, defaultMode = 'smart' }: { large?: boolean; defaultMode?: 'smart' | 'casual' }) {

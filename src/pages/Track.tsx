@@ -4,6 +4,7 @@ import {
   Accessibility,
   Activity,
   AlertCircle,
+  Bell,
   BellRing,
   Building2,
   CalendarPlus,
@@ -19,6 +20,7 @@ import {
   Star,
   Stethoscope,
   Users,
+  Video,
   XCircle,
 } from 'lucide-react'
 import { Confetti, Plant } from '../components/Plant'
@@ -68,6 +70,11 @@ export default function Track() {
   const [dismissed, setDismissed] = useState(false)
   const [rating, setRating] = useState(0)
   const [tag, setTag] = useState('Fast Consultation')
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported',
+  )
+  const notifiedCall = useRef(false)
 
   const copy = COPY[lang]
   const switchLang = (l: Language) => {
@@ -82,8 +89,24 @@ export default function Track() {
   }, [loading, ticket, error, id])
 
   useEffect(() => {
-    if (ticket?.status === 'in_service') navigator.vibrate?.([220, 100, 220])
-  }, [ticket?.status])
+    if (ticket?.status === 'in_service') {
+      navigator.vibrate?.([220, 100, 220])
+      if (!notifiedCall.current && notifPermission === 'granted' && 'Notification' in window) {
+        notifiedCall.current = true
+        const code = ticketLabel(ticket.id, ticket.departmentId, departments)
+        const room = ticket.room ?? dept?.defaultRoom ?? 'OPD Room'
+        new Notification(`CareBloom: Token ${code} Called!`, {
+          body: `Please proceed to ${room}${doctor ? ` (${doctor.name})` : ''}.`,
+        })
+      }
+    }
+  }, [ticket?.status, ticket?.id, ticket?.departmentId, ticket?.room, dept?.defaultRoom, doctor, departments, notifPermission])
+
+  async function enableNotifications() {
+    if (!('Notification' in window)) return
+    const res = await Notification.requestPermission()
+    setNotifPermission(res)
+  }
 
   const { ahead, minutes } = ticket ? estimateWait(rows, ticket, departments) : { ahead: 0, minutes: 0 }
   const maxAhead = useRef(0)
@@ -107,20 +130,27 @@ export default function Track() {
             : 0
 
   async function sendRating(stars: number) {
+    setActionError(null)
     setRating(stars)
-    await submitFeedback(id, stars, tag)
+    const res = await submitFeedback(id, stars, tag)
+    if (!res.ok) setActionError(res.error ?? 'Could not submit rating.')
     reload()
   }
 
-  function triggerAssist(type: AssistanceType) {
+  async function triggerAssist(type: AssistanceType) {
     if (!ticket) return
-    requestAssistance(ticket.id, ticket.assistanceAlert === type ? null : type)
+    setActionError(null)
+    const nextType = ticket.assistanceAlert === type ? null : type
+    const res = await requestAssistance(ticket.id, nextType)
+    if (!res.ok) {
+      setActionError(res.error ?? 'Could not notify reception desk.')
+      return
+    }
     reload()
   }
 
   return (
     <div className="min-h-screen bg-navy-50">
-      {/* Top Hospital Utility Strip */}
       <div className="bg-brand-600 px-5 py-2 text-xs font-semibold text-white print:hidden">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
           <span className="flex items-center gap-2">
@@ -137,9 +167,20 @@ export default function Track() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-4">
           <Logo subtitle="Live Patient OPD Companion" />
           <div className="flex flex-wrap items-center gap-2.5">
-            <Link to="/check-in" className="hidden text-sm font-semibold text-brand-600 hover:underline sm:inline">
-              Book Another Appointment
-            </Link>
+            {notifPermission === 'default' && (
+              <button
+                type="button"
+                onClick={enableNotifications}
+                className="inline-flex items-center gap-1.5 rounded-full bg-crimson-50 px-3 py-1 text-xs font-bold text-crimson-700 ring-1 ring-crimson-100 hover:bg-crimson-100"
+              >
+                <Bell size={13} /> Enable Turn Alerts
+              </button>
+            )}
+            {notifPermission === 'granted' && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200">
+                <BellRing size={13} /> Alerts On
+              </span>
+            )}
             <LanguageToggle lang={lang} onChange={switchLang} />
             <ConnectionPill state={connection} />
           </div>
@@ -149,6 +190,7 @@ export default function Track() {
       <main className="mx-auto max-w-7xl px-5 py-7">
         {loading && <Spinner label="Finding your hospital token…" />}
         {error && <ErrorBox message="Unable to reach hospital servers. Retrying automatically…" />}
+        {actionError && <div className="mb-4"><ErrorBox message={actionError} /></div>}
 
         {!loading && !ticket && !error && (
           <div className="card mx-auto max-w-md p-8 text-center">
@@ -163,7 +205,7 @@ export default function Track() {
 
         {ticket && (
           <div className="grid gap-6 lg:grid-cols-12">
-            {/* Left 7 Cols: Token Details, Clinical Journey, Vitals & Support */}
+            {/* Left 7 Cols */}
             <div className="space-y-5 lg:col-span-7">
               {params.get('new') && (ticket.status === 'waiting' || ticket.status === 'triage') && (
                 <div className="animate-rise rounded-xl bg-brand-50 px-4 py-3 text-sm font-medium text-brand-700 ring-1 ring-brand-200 print:hidden">
@@ -181,16 +223,34 @@ export default function Track() {
                   <BellRing className="mx-auto" size={36} />
                   <p className="mt-2 text-2xl font-extrabold">{copy.yourTurn}</p>
                   <p className="mt-1 text-crimson-50">
-                    {copy.headTo} <b>{ticket.room ?? dept?.defaultRoom}</b> ({ticket.floor ?? dept?.floor})
+                    {ticket.consultChannel === 'video'
+                      ? 'Your Video Consultation Room is ready!'
+                      : (
+                        <>
+                          {copy.headTo} <b>{ticket.room ?? dept?.defaultRoom}</b> ({ticket.floor ?? dept?.floor})
+                        </>
+                      )}
                   </p>
                   {doctor && <p className="mt-0.5 text-xs font-semibold text-white/90">{doctor.name}</p>}
-                  <button
-                    type="button"
-                    className="mt-4 rounded-lg bg-white px-5 py-1.5 text-sm font-bold text-crimson-600"
-                    onClick={() => setDismissed(true)}
-                  >
-                    {copy.gotIt}
-                  </button>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    {ticket.consultChannel === 'video' && ticket.videoRoomUrl && (
+                      <a
+                        href={ticket.videoRoomUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-2 rounded-lg bg-white px-5 py-1.5 text-sm font-bold text-brand-700"
+                      >
+                        <Video size={16} /> Join Video Call Now
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      className="rounded-lg bg-white/15 px-5 py-1.5 text-sm font-bold text-white"
+                      onClick={() => setDismissed(true)}
+                    >
+                      {copy.gotIt}
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -229,7 +289,7 @@ export default function Track() {
                   </div>
                 </div>
 
-                {/* 5-Stage Clinical Stepper */}
+                {/* 5-Stage Stepper */}
                 <div className="mt-6 grid grid-cols-5 gap-1.5 text-center text-[11px] font-bold">
                   {['Check-In', 'Vitals', 'Queue', 'Doctor', 'Complete'].map((lbl, idx) => (
                     <div key={lbl} className="space-y-1.5">
@@ -247,6 +307,16 @@ export default function Track() {
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-navy-50 px-3 py-1.5 ring-1 ring-navy-100">
                       <Stethoscope size={14} className="text-brand-600" /> {doctor.name} ({doctor.qualification})
                     </span>
+                  )}
+                  {ticket.consultChannel === 'video' && ticket.videoRoomUrl && (
+                    <a
+                      href={ticket.videoRoomUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3 py-1.5 text-white hover:bg-brand-700"
+                    >
+                      <Video size={14} /> Join Video Room
+                    </a>
                   )}
                 </div>
 
@@ -445,7 +515,6 @@ export default function Track() {
                 </div>
               )}
 
-              {/* Quick Hospital Services Bar */}
               <div className="grid gap-3 sm:grid-cols-2 print:hidden">
                 <Link to="/check-in" className="card flex items-center justify-between p-4 transition hover:ring-brand-200">
                   <div>
@@ -454,7 +523,7 @@ export default function Track() {
                   </div>
                   <CalendarPlus size={20} className="text-brand-600" />
                 </Link>
-                <Link to="/check-in" className="card flex items-center justify-between p-4 transition hover:ring-brand-200">
+                <Link to="/doctors" className="card flex items-center justify-between p-4 transition hover:ring-brand-200">
                   <div>
                     <p className="text-sm font-bold text-navy-950">Consult a Doctor</p>
                     <p className="text-xs text-navy-500">Browse specialists across COEs</p>
@@ -464,7 +533,7 @@ export default function Track() {
               </div>
             </div>
 
-            {/* Right 5 Cols: Growth Companion + Age-Adaptive Activities */}
+            {/* Right 5 Cols */}
             <div className="space-y-5 lg:col-span-5 print:hidden">
               {(ticket.status === 'waiting' || ticket.status === 'triage' || ticket.status === 'in_service') && (
                 <div className="card animate-rise p-5 text-center">

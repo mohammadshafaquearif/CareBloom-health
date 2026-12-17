@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowRight,
+  Building2,
   CalendarCheck,
   CheckCircle2,
   Clock,
@@ -10,12 +11,14 @@ import {
   ShieldCheck,
   Stethoscope,
   UserRoundCheck,
+  Video,
 } from 'lucide-react'
 import { HospitalFooter, HospitalNavbar } from '../components/HospitalChrome'
 import { ErrorBox, LanguageToggle } from '../components/ui'
 import { COPY } from '../lib/i18n'
 import {
   avgServiceMinutes,
+  bookAppointmentSlot,
   clearSavedTicket,
   createCheckIn,
   getSavedLang,
@@ -28,8 +31,10 @@ import {
 import {
   AGE_GROUPS,
   SAMPLE_BOOKINGS,
+  TIME_SLOTS,
   ageGroupFromAge,
   type AgeGroup,
+  type ConsultChannel,
   type Language,
   type Priority,
   type VisitMode,
@@ -40,26 +45,30 @@ const VISIT_REASONS = ['New Consultation', 'Follow-up Visit', 'Report Review', '
 export default function CheckIn() {
   const nav = useNavigate()
   const [searchParams] = useSearchParams()
-  const { hospital, departments, doctors, rows, loading } = useHospitalStore()
+  const { hospital, departments, doctors, rows, appointments, loading } = useHospitalStore()
   const activeDepts = useMemo(() => departments.filter((d) => d.active), [departments])
 
   const savedProfile = useMemo(() => getVisitorProfile(), [])
   const paramDept = searchParams.get('dept')
   const paramDoctor = searchParams.get('doctor')
 
+  const todayStr = new Date().toISOString().slice(0, 10)
+  const tomorrowStr = new Date(Date.now() + 86400000).toISOString().slice(0, 10)
+
   const [lang, setLang] = useState<Language>(getSavedLang)
   const [visitMode, setVisitMode] = useState<VisitMode>('walk_in')
+  const [consultChannel, setConsultChannel] = useState<ConsultChannel>(savedProfile?.consultChannel ?? 'hospital')
   const [bookingRef, setBookingRef] = useState('')
   const [lookupHint, setLookupHint] = useState<string | null>(null)
+  const [slotDate, setSlotDate] = useState(todayStr)
+  const [slotTime, setSlotTime] = useState(TIME_SLOTS[0])
   const [departmentId, setDepartmentId] = useState<string>(
     paramDept && activeDepts.some((d) => d.id === paramDept)
       ? paramDept
       : savedProfile?.departmentId ?? activeDepts[0]?.id ?? 'cardiac',
   )
   const [doctorId, setDoctorId] = useState<string>(paramDoctor ?? '')
-  const [visitReason, setVisitReason] = useState<string>(
-    savedProfile?.consultChannel === 'video' ? 'Video Follow-up / Consult' : VISIT_REASONS[0],
-  )
+  const [visitReason, setVisitReason] = useState<string>(VISIT_REASONS[0])
   const [ageGroup, setAgeGroup] = useState<AgeGroup>(
     savedProfile ? ageGroupFromAge(savedProfile.age) : 'adult',
   )
@@ -86,6 +95,16 @@ export default function CheckIn() {
     [doctors, departmentId],
   )
 
+  const takenSlots = useMemo(() => {
+    const docKey = doctorId || deptDoctors[0]?.id || null
+    if (!docKey) return new Set<string>()
+    return new Set(
+      appointments
+        .filter((a) => a.doctorId === docKey && a.slotDate === slotDate && a.status !== 'cancelled')
+        .map((a) => a.slotTime),
+    )
+  }, [appointments, doctorId, deptDoctors, slotDate])
+
   const switchLang = (l: Language) => {
     setLang(l)
     saveLang(l)
@@ -104,6 +123,16 @@ export default function CheckIn() {
   function lookupAppointment(code: string) {
     const normalized = code.trim().toUpperCase()
     setBookingRef(normalized)
+    const liveAppt = appointments.find((a) => a.bookingCode === normalized)
+    if (liveAppt) {
+      setDepartmentId(liveAppt.departmentId)
+      if (liveAppt.doctorId) setDoctorId(liveAppt.doctorId)
+      setSlotDate(liveAppt.slotDate)
+      setSlotTime(liveAppt.slotTime)
+      setConsultChannel(liveAppt.consultChannel)
+      setLookupHint(`Booked Slot Verified: ${liveAppt.slotDate} at ${liveAppt.slotTime}`)
+      return
+    }
     const found = SAMPLE_BOOKINGS[normalized]
     if (found) {
       setDepartmentId(found.departmentId)
@@ -122,6 +151,26 @@ export default function CheckIn() {
     if (busy) return
     setBusy(true)
     setError(null)
+
+    let finalBookingRef = bookingRef.trim() || null
+    const chosenDoctor = doctorId || deptDoctors[0]?.id || null
+
+    if (visitMode === 'appointment' && !finalBookingRef) {
+      const slotRes = await bookAppointmentSlot({
+        departmentId,
+        doctorId: chosenDoctor,
+        slotDate,
+        slotTime,
+        consultChannel,
+      })
+      if (slotRes.error || !slotRes.bookingCode) {
+        setError(slotRes.error ?? 'Could not reserve time slot.')
+        setBusy(false)
+        return
+      }
+      finalBookingRef = slotRes.bookingCode
+    }
+
     const priority: Priority = seniorPriority
       ? 'senior'
       : visitMode === 'appointment'
@@ -130,13 +179,14 @@ export default function CheckIn() {
 
     const res = await createCheckIn({
       departmentId,
-      doctorId: doctorId || null,
+      doctorId: chosenDoctor,
       visitMode,
-      visitReason,
-      bookingRef: visitMode === 'appointment' ? bookingRef : null,
+      visitReason: visitMode === 'appointment' ? `${visitReason} (${slotTime})` : visitReason,
+      bookingRef: visitMode === 'appointment' ? finalBookingRef : null,
       patientLabel: patientLabel.trim() || null,
       age_group: ageGroup,
       priority,
+      consultChannel,
     })
 
     if (res.error || !res.ticket) {
@@ -159,8 +209,8 @@ export default function CheckIn() {
         <LanguageToggle lang={lang} onChange={switchLang} />
       </div>
 
-      <main className="mx-auto grid max-w-7xl gap-6 px-5 py-8 lg:grid-cols-12">
-        {/* Left 7 Cols: Booking & Check-In Form */}
+      <main className="mx-auto grid max-w-7xl gap-6 px-5 py-6 lg:grid-cols-12">
+        {/* Left 7 Cols */}
         <section className="card border-t-4 border-t-brand-600 p-6 sm:p-8 lg:col-span-7">
           <div className="flex items-center gap-3">
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">
@@ -221,17 +271,93 @@ export default function CheckIn() {
                 </button>
               </div>
 
+              {/* Consultation Channel: Physical OPD vs Video Room */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConsultChannel('hospital')}
+                  className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold ring-1 transition ${
+                    consultChannel === 'hospital'
+                      ? 'bg-navy-950 text-white ring-navy-950'
+                      : 'bg-navy-50 text-navy-700 ring-navy-100'
+                  }`}
+                >
+                  <Building2 size={14} /> In-Hospital OPD Visit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConsultChannel('video')}
+                  className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold ring-1 transition ${
+                    consultChannel === 'video'
+                      ? 'bg-navy-950 text-white ring-navy-950'
+                      : 'bg-navy-50 text-navy-700 ring-navy-100'
+                  }`}
+                >
+                  <Video size={14} /> Video Consult (Live Room)
+                </button>
+              </div>
+
+              {/* Real Appointment Slot Selector + Code Lookup */}
               {visitMode === 'appointment' && (
-                <div className="rounded-xl bg-brand-50/70 p-4 ring-1 ring-brand-200">
+                <div className="space-y-4 rounded-xl bg-brand-50/70 p-4 ring-1 ring-brand-200">
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase tracking-wide text-brand-700">
+                        Select Time Slot (Auto-Checks Availability)
+                      </span>
+                      <div className="flex gap-1.5 text-xs font-bold">
+                        {[
+                          { label: 'Today', val: todayStr },
+                          { label: 'Tomorrow', val: tomorrowStr },
+                        ].map((d) => (
+                          <button
+                            key={d.val}
+                            type="button"
+                            onClick={() => setSlotDate(d.val)}
+                            className={`rounded-lg px-2.5 py-1 ${
+                              slotDate === d.val ? 'bg-brand-600 text-white' : 'bg-white text-navy-700 ring-1 ring-navy-100'
+                            }`}
+                          >
+                            {d.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="mt-2.5 grid grid-cols-3 gap-2">
+                      {TIME_SLOTS.map((slot) => {
+                        const taken = takenSlots.has(slot)
+                        const active = slotTime === slot && !taken
+                        return (
+                          <button
+                            key={slot}
+                            type="button"
+                            disabled={taken}
+                            onClick={() => setSlotTime(slot)}
+                            className={`rounded-xl py-2 text-xs font-bold ring-1 transition ${
+                              taken
+                                ? 'cursor-not-allowed bg-slate-100 text-slate-400 line-through ring-slate-200'
+                                : active
+                                  ? 'bg-brand-600 text-white ring-brand-600'
+                                  : 'bg-white text-navy-800 ring-navy-100 hover:bg-brand-50'
+                            }`}
+                          >
+                            {slot}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
                   <label className="block text-xs font-bold uppercase tracking-wide text-brand-700">
-                    {t.bookingRefLabel}
+                    Or Enter Existing Booking ID (Optional)
                     <div className="mt-1.5 flex gap-2">
                       <input
                         type="text"
                         value={bookingRef}
                         onChange={(e) => lookupAppointment(e.target.value)}
                         placeholder={t.bookingRefPlaceholder}
-                        className="flex-1 rounded-xl border-0 bg-white px-3.5 py-2.5 text-sm font-bold uppercase text-navy-950 ring-1 ring-brand-200"
+                        className="flex-1 rounded-xl border-0 bg-white px-3.5 py-2 text-sm font-bold uppercase text-navy-950 ring-1 ring-brand-200"
                       />
                       <button
                         type="button"
@@ -243,7 +369,7 @@ export default function CheckIn() {
                     </div>
                   </label>
                   {lookupHint && (
-                    <p className="mt-2 flex items-center gap-1.5 text-xs font-bold text-emerald-700">
+                    <p className="flex items-center gap-1.5 text-xs font-bold text-emerald-700">
                       <CheckCircle2 size={14} /> {lookupHint}
                     </p>
                   )}
@@ -277,7 +403,7 @@ export default function CheckIn() {
                 </div>
               </div>
 
-              {/* Consult Doctor & Visit Purpose */}
+              {/* Doctor & Reason */}
               <div className="grid gap-3 sm:grid-cols-2">
                 {deptDoctors.length > 0 && (
                   <div>
@@ -373,13 +499,13 @@ export default function CheckIn() {
               </button>
 
               <p className="flex items-center justify-center gap-2 text-xs text-navy-500">
-                <ShieldCheck size={14} className="text-brand-600" /> {t.privacyNote}
+                <ShieldCheck size={14} className="text-brand-600" /> Private clinical info is protected via RLS (`queue_clinical`).
               </p>
             </div>
           )}
         </section>
 
-        {/* Right 5 Cols: Live OPD Wait Board & Available Specialists */}
+        {/* Right 5 Cols */}
         <aside className="space-y-5 lg:col-span-5">
           <div className="card p-6">
             <h2 className="flex items-center gap-2 text-base font-extrabold text-navy-950">
@@ -435,7 +561,7 @@ export default function CheckIn() {
                     </p>
                   </div>
                   <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-bold text-emerald-700 ring-1 ring-emerald-200">
-                    Available
+                    {doc.status}
                   </span>
                 </div>
               ))}

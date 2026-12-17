@@ -71,6 +71,17 @@ export interface Feedback {
   createdAt: string
 }
 
+export interface AppointmentRecord {
+  id?: number
+  bookingCode: string
+  departmentId: string
+  doctorId: string | null
+  slotDate: string
+  slotTime: string
+  consultChannel: ConsultChannel
+  status: 'booked' | 'checked_in' | 'cancelled'
+}
+
 export interface Ticket {
   id: number
   userId?: string | null
@@ -80,6 +91,8 @@ export interface Ticket {
   visitReason: string
   bookingRef: string | null
   patientLabel: string | null
+  consultChannel: ConsultChannel
+  videoRoomUrl: string | null
   age_group: AgeGroup
   priority: Priority
   room: string | null
@@ -92,6 +105,18 @@ export interface Ticket {
   called_at: string | null
   completed_at: string | null
 }
+
+export const TIME_SLOTS = [
+  '09:30 AM',
+  '10:00 AM',
+  '10:30 AM',
+  '11:00 AM',
+  '11:30 AM',
+  '12:00 PM',
+  '04:00 PM',
+  '04:30 PM',
+  '05:00 PM',
+]
 
 export const CAMPUSES = [
   'Bengaluru — Health City, Bommasandra',

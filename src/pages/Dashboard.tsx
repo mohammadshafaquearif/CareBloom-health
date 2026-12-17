@@ -23,6 +23,7 @@ import {
   Stethoscope,
   Timer,
   Users,
+  Video,
   X,
 } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
@@ -335,8 +336,8 @@ function Console({ email, onSignOut }: { email?: string; onSignOut: () => void }
     })
   }
 
-  function handleRecordVitals(ticketId: number) {
-    saveVitalsAndClearTriage(ticketId, {
+  async function handleRecordVitals(ticketId: number) {
+    const res = await saveVitalsAndClearTriage(ticketId, {
       bp,
       pulse,
       spo2,
@@ -344,7 +345,11 @@ function Console({ email, onSignOut }: { email?: string; onSignOut: () => void }
       acuity,
       recordedAt: new Date().toISOString(),
     })
-    setMsg({ ok: true, text: `Vitals recorded for #${ticketId} — cleared into Doctor Queue.` })
+    if (!res.ok) {
+      setMsg({ ok: false, text: res.error ?? 'Could not save vitals.' })
+    } else {
+      setMsg({ ok: true, text: `Vitals recorded for #${ticketId} — cleared into Doctor Queue.` })
+    }
     reload()
   }
 
@@ -437,8 +442,9 @@ function Console({ email, onSignOut }: { email?: string; onSignOut: () => void }
                   </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      requestAssistance(a.id, null)
+                    onClick={async () => {
+                      const res = await requestAssistance(a.id, null)
+                      if (!res.ok) setMsg({ ok: false, text: res.error ?? 'Could not clear alert.' })
                       reload()
                     }}
                     className="rounded-xl bg-white px-4 py-1.5 text-xs font-extrabold text-crimson-600 hover:bg-crimson-50"
@@ -848,8 +854,9 @@ function Console({ email, onSignOut }: { email?: string; onSignOut: () => void }
                   {selectedDoc && (
                     <select
                       value={selectedDoc.status}
-                      onChange={(e) => {
-                        saveDoctorStatus(selectedDoc.id, e.target.value as typeof selectedDoc.status)
+                      onChange={async (e) => {
+                        const res = await saveDoctorStatus(selectedDoc.id, e.target.value as typeof selectedDoc.status)
+                        if (!res.ok) setMsg({ ok: false, text: res.error ?? 'Could not update doctor status.' })
                         reload()
                       }}
                       className="rounded-xl border-0 bg-white px-3 py-2.5 text-sm font-semibold ring-1 ring-navy-100"
@@ -890,6 +897,16 @@ function Console({ email, onSignOut }: { email?: string; onSignOut: () => void }
                             <div><span className="text-navy-500">SpO₂</span><p className="font-bold">{docActiveTicket.vitals.spo2}</p></div>
                             <div><span className="text-navy-500">Temp</span><p className="font-bold">{docActiveTicket.vitals.temp}</p></div>
                           </div>
+                        )}
+                        {docActiveTicket.consultChannel === 'video' && docActiveTicket.videoRoomUrl && (
+                          <a
+                            href={docActiveTicket.videoRoomUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="mt-3 inline-flex items-center gap-2 rounded-xl bg-navy-950 px-3.5 py-2 text-xs font-bold text-white hover:bg-navy-900"
+                          >
+                            <Video size={14} /> Open Patient Video Call Room
+                          </a>
                         )}
                       </div>
                       <div className="flex flex-wrap gap-2">

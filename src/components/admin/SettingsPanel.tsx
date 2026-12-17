@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Building2, Plus, RotateCcw, Save, Stethoscope } from 'lucide-react'
+import { isSupabaseConfigured } from '../../lib/supabase'
 import {
   addDepartment,
   addDoctor,
@@ -25,7 +26,7 @@ export function SettingsPanel({
   const [branch, setBranch] = useState(hospital.branch)
   const [helpline, setHelpline] = useState(hospital.helpline)
   const [ticker, setTicker] = useState(hospital.tickerMessage)
-  const [savedMsg, setSavedMsg] = useState<string | null>(null)
+  const [statusMsg, setStatusMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
   const [deptName, setDeptName] = useState('')
   const [deptPrefix, setDeptPrefix] = useState('E')
@@ -37,19 +38,24 @@ export function SettingsPanel({
   const [docDept, setDocDept] = useState(departments[0]?.id ?? 'cardiac')
   const [docRoom, setDocRoom] = useState('OPD 205')
 
-  function saveConfig(e: React.FormEvent) {
-    e.preventDefault()
-    saveHospitalConfig({ ...hospital, name, branch, helpline, tickerMessage: ticker })
-    setSavedMsg('Hospital branding, campus & lobby ticker updated!')
-    onReload()
-    setTimeout(() => setSavedMsg(null), 3000)
+  function notify(ok: boolean, text: string) {
+    setStatusMsg({ ok, text })
+    setTimeout(() => setStatusMsg(null), 3500)
   }
 
-  function createDept(e: React.FormEvent) {
+  async function saveConfig(e: React.FormEvent) {
+    e.preventDefault()
+    const res = await saveHospitalConfig({ ...hospital, name, branch, helpline, tickerMessage: ticker })
+    if (!res.ok) return notify(false, res.error ?? 'Failed to save hospital settings')
+    notify(true, 'Hospital settings synced across Kiosk, TV & Patient screens!')
+    onReload()
+  }
+
+  async function createDept(e: React.FormEvent) {
     e.preventDefault()
     if (!deptName.trim()) return
     const id = deptName.toLowerCase().replace(/[^a-z0-9]+/g, '-')
-    addDepartment({
+    const res = await addDepartment({
       id,
       name: deptName.trim(),
       nameHi: deptName.trim(),
@@ -63,15 +69,17 @@ export function SettingsPanel({
       active: true,
       color: 'bg-brand-50 text-brand-700 ring-brand-200',
     })
+    if (!res.ok) return notify(false, res.error ?? 'Could not add department')
     setDeptName('')
+    notify(true, 'Department added to live database.')
     onReload()
   }
 
-  function createDoctor(e: React.FormEvent) {
+  async function createDoctor(e: React.FormEvent) {
     e.preventDefault()
     if (!docName.trim()) return
     const dept = departments.find((d) => d.id === docDept)
-    addDoctor({
+    const res = await addDoctor({
       id: `doc-${Date.now()}`,
       name: docName.trim(),
       qualification: docQual.trim() || 'MD Specialist',
@@ -80,7 +88,9 @@ export function SettingsPanel({
       floor: dept?.floor ?? 'Main Wing',
       status: 'available',
     })
+    if (!res.ok) return notify(false, res.error ?? 'Could not add doctor')
     setDocName('')
+    notify(true, 'Specialist added to live directory.')
     onReload()
   }
 
@@ -89,13 +99,19 @@ export function SettingsPanel({
       <div>
         <h2 className="text-xl font-extrabold text-navy-950">Hospital White-Label Setup &amp; Campus Directory</h2>
         <p className="text-sm text-navy-500">
-          Switch campus, customize branding, configure Centers of Excellence, and manage specialist cabins.
+          Updates persist to Supabase Postgres and sync live across Kiosk, Lobby TV, and Patient screens.
         </p>
       </div>
 
-      {savedMsg && (
-        <div className="rounded-xl bg-brand-50 px-4 py-3 text-sm font-semibold text-brand-700 ring-1 ring-brand-200">
-          {savedMsg}
+      {statusMsg && (
+        <div
+          className={`rounded-xl px-4 py-3 text-sm font-semibold ring-1 ${
+            statusMsg.ok
+              ? 'bg-brand-50 text-brand-700 ring-brand-200'
+              : 'bg-crimson-50 text-crimson-700 ring-crimson-100'
+          }`}
+        >
+          {statusMsg.text}
         </div>
       )}
 
@@ -128,7 +144,7 @@ export function SettingsPanel({
             </select>
           </label>
           <label className="block text-xs font-bold text-navy-600">
-            24×7 Emergency Helpline
+            24x7 Emergency Helpline
             <input
               type="text"
               value={helpline}
@@ -152,9 +168,9 @@ export function SettingsPanel({
 
         <div className="card flex flex-col justify-between p-6">
           <div>
-            <h3 className="font-bold text-navy-950">Hospital Demo &amp; Load Simulation</h3>
+            <h3 className="font-bold text-navy-950">Outpatient Load Simulation</h3>
             <p className="mt-1 text-sm text-navy-500">
-              Simulate peak outpatient rush hours or reset to a clean multispecialty starting state during client demos.
+              Generate 4 realistic synthetic OPD check-ins across Cardiac, Gynaecology, Imaging, and Lab for testing.
             </p>
           </div>
           <div className="mt-6 flex flex-wrap gap-3">
@@ -162,22 +178,25 @@ export function SettingsPanel({
               type="button"
               onClick={async () => {
                 await seedWalkInBurst()
+                notify(true, '4 synthetic OPD patients added.')
                 onReload()
               }}
               className="btn-crimson"
             >
               <Plus size={16} /> Simulate 4 New OPD Walk-ins
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                resetEnterpriseDemo()
-                onReload()
-              }}
-              className="btn-secondary"
-            >
-              <RotateCcw size={16} /> Reset Realistic Hospital Seed
-            </button>
+            {!isSupabaseConfigured && (
+              <button
+                type="button"
+                onClick={() => {
+                  resetEnterpriseDemo()
+                  onReload()
+                }}
+                className="btn-secondary"
+              >
+                <RotateCcw size={16} /> Reset Local Demo Seed
+              </button>
+            )}
           </div>
         </div>
 
@@ -196,8 +215,9 @@ export function SettingsPanel({
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    toggleDepartmentActive(d.id)
+                  onClick={async () => {
+                    const res = await toggleDepartmentActive(d.id, d.active)
+                    if (!res.ok) notify(false, res.error ?? 'Update failed')
                     onReload()
                   }}
                   className={`rounded-full px-3 py-1 text-xs font-bold ${
